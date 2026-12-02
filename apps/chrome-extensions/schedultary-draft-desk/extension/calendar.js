@@ -1,4 +1,4 @@
-import {kinds,names,ownership} from './engine.js';
+import {key,kinds,names,ownership} from './engine.js';
 import {calendarSlot} from './fit.js';
 import {sheetState,sheetLabel} from './sheet-feed.js';
 const $=id=>document.getElementById(id), el=(t,v,c)=>{const n=document.createElement(t);n.textContent=v;if(c)n.className=c;return n};
@@ -10,10 +10,13 @@ function draw(){const state=source==='sheets'?sheetState(s,feed):s,marks=ownersh
  const grid=$('calendar'),nodes='Sun Mon Tue Wed Thu Fri Sat'.split(' ').map(w=>el('div',w,'weekday'));for(let i=0;i<start;i++)nodes.push(el('div',''));
  for(let n=1;n<=len;n++){
  const d=month+'-'+String(n).padStart(2,'0'),btn=el('button','','day');btn.dataset.date=d;btn.setAttribute('aria-pressed',String(d===pick));btn.append(el('b',String(n)));
+ const owned=kinds.filter(k=>marks[key(k,d)]?.status==='mine'),hiddenOwned=owned.filter(k=>!chosen.includes(k));
+ if(owned.length)btn.classList.add('day-owned');
+ if(hiddenOwned.length)btn.append(el('span','Yours · '+hiddenOwned.map(k=>embedded?short[k]:names[k]).join(', '),'mine'));
  const note=p.dateNotes?.[d];if(note)btn.append(el('span',embedded?'Birthday':note.label,'note'));
  const summary=[];for(const k of chosen){const v=calendarSlot(p,state,k,d,marks),label=(chosen.length>1?(embedded?short[k]:names[k])+' · ':'')+v.label;
  const chip=el('span',label,v.tone+(v.evidence==='Availability unverified'&&['ideal','good','backup','caution'].includes(v.tone)?' unknown':''));chip.dataset.kind=k;chip.title=names[k]+': '+v.detail+' '+v.evidence;btn.append(chip);summary.push(names[k]+' '+v.label)}
- btn.setAttribute('aria-label',fmt(d,{month:'long',day:'numeric'})+'. '+summary.join('; ')+(note?'. '+note.label:''));
+ btn.setAttribute('aria-label',fmt(d,{month:'long',day:'numeric'})+'. '+[...hiddenOwned.map(k=>names[k]+' Yours'),...summary].join('; ')+(note?'. '+note.label:''));
  btn.onclick=()=>{pick=d;draw();grid.querySelector('[data-date="'+d+'"]')?.focus({preventScroll:true})};nodes.push(btn)
  }grid.replaceChildren(...nodes);
  const detail=$('detail');detail.replaceChildren(el('strong',pick?fmt(pick,{weekday:'long',month:'long',day:'numeric'}):'Select a date for shift details.'));

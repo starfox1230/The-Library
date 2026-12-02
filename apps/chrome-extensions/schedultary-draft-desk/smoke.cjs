@@ -27,8 +27,15 @@ const cal=await ctx.newPage();await cal.goto('chrome-extension://'+id+'/calendar
 assert.equal(await cal.locator('#type').inputValue(),'all');assert.equal(await cal.locator('.day').first().locator('[data-kind]').count(),3);
 await cal.locator('#month').selectOption(d.slice(0,7));await cal.locator('#type').selectOption('neuro');
 const cell=cal.locator('[data-date="'+d+'"]');await cell.click();assert.match(await cal.locator('#detail').innerText(),/Neuro Evening/);
+assert.equal(await cell.evaluate(n=>n.classList.contains('day-owned')),false,'Clicking a date does not mark it owned');
 await sw.evaluate(async(k)=>{const {board={}}=await chrome.storage.local.get('board');board[k]={status:'mine',at:Date.now()};await chrome.storage.local.set({board})},k);
 await cell.locator('.blocked').waitFor();assert.equal(await cell.locator('.blocked').innerText(),'US PM conflict');
+assert.equal(await cell.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(185, 217, 255)');
+assert.equal(await cell.locator('.mine').innerText(),'Yours · US PM');
+await cal.locator('#type').selectOption('all');
+assert.equal(await cell.locator('.mine').innerText(),'US PM · Yours');
+assert.equal(await cell.evaluate(n=>n.classList.contains('day-owned')),true);
+await cal.locator('#type').selectOption('neuro');
 await cal.setViewportSize({width:335,height:600});assert(await cal.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 console.log('Full-size calendar, category filter, navigation, detail, live PM conflict and narrow layout passed.');
 if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
