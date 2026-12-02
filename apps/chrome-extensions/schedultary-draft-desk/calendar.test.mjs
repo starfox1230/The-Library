@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {calendarSlot} from './extension/fit.js';
+const d='2030-01-08',p={slots:{day:{[d]:1000},us:{[d]:500},neuro:{[d]:500}},holidays:[],block:[]},s={rank:{day:[],us:[],neuro:[d]},mark:{},seen:{},board:{},round:1,soccer:'2030-03-01',rule:'date'};
+const fit=k=>calendarSlot(p,s,k,d);
+assert.equal(fit('neuro').tone,'ideal');assert.equal(fit('neuro').evidence,'Availability unverified');
+s.board['us|'+d]={status:'mine',round:1};assert.equal(fit('us').tone,'mine');assert.equal(fit('neuro').label,'US PM conflict');
+p.holidays=[d];assert.notEqual(fit('day').tone,'blocked');assert.equal(fit('neuro').tone,'blocked');
+s.board={};p.dateNotes={[d]:{label:'Family birthday',preferOff:true}};assert.equal(fit('neuro').tone,'caution');
+s.board['neuro|'+d]={status:'taken'};assert.equal(fit('neuro').label,'Taken');
+s.board['neuro|'+d]={status:'open'};assert.equal(fit('neuro').evidence,'Last seen open');
+s.mark={'neuro|2030-01-01':{status:'mine',round:1},'neuro|2030-01-02':{status:'mine',round:1}};assert.equal(fit('neuro').tone,'wait');s.round=2;assert.equal(fit('neuro').tone,'caution');
+console.log('Calendar fit tests passed');

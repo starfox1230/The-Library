@@ -23,4 +23,12 @@ await stored('taken');await page.waitForFunction(()=>document.querySelector('#be
 assert.equal(await page.locator('#supply .supply').count(),Object.keys(p.goals).length);
 await mock.evaluate(({stamp})=>{document.querySelector('li').remove();const b=document.createElement('button');b.setAttribute('aria-label','US PM, '+stamp+', Open.');document.body.append(b)},{stamp});
 await stored('open');console.log('Passed: MV3 load, manual undo, calendar updates, live-room ownership, pay/turn ledger updates, reopening and month display.');
+const cal=await ctx.newPage();await cal.goto('chrome-extension://'+id+'/calendar.html');await cal.locator('.day').first().waitFor();
+assert.equal(await cal.locator('#type').inputValue(),'all');assert.equal(await cal.locator('.day').first().locator('[data-kind]').count(),3);
+await cal.locator('#month').selectOption(d.slice(0,7));await cal.locator('#type').selectOption('neuro');
+const cell=cal.locator('[data-date="'+d+'"]');await cell.click();assert.match(await cal.locator('#detail').innerText(),/Neuro Evening/);
+await sw.evaluate(async(k)=>{const {board={}}=await chrome.storage.local.get('board');board[k]={status:'mine',at:Date.now()};await chrome.storage.local.set({board})},k);
+await cell.locator('.blocked').waitFor();assert.equal(await cell.locator('.blocked').innerText(),'US PM conflict');
+await cal.setViewportSize({width:335,height:600});assert(await cal.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+console.log('Full-size calendar, category filter, navigation, detail, live PM conflict and narrow layout passed.');
 }finally{await ctx.close()}})().catch(e=>{console.error(e);process.exitCode=1});

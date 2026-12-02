@@ -22,7 +22,7 @@ export function pressure(p,s){
  const days=Object.keys(dates).sort(),potential=days.reduce((n,d)=>n+(p.holidays.includes(d)?dates[d].day+dates[d].pm:Math.max(dates[d].day,dates[d].pm)),0);
  const gap=Math.max(0,goal-(sum[m]||0)),backups=[...all].filter(x=>!dates[x]).length;
  const blockMonth=p.block.some(d=>d.startsWith(m));
- const easier=[...all].filter(d=>{if(dates[d])return false;const w=new Date(d+'T12:00Z').getUTCDay();return (!blockMonth||p.block.includes(d))&&w>0&&w<6&&!(w===4&&+d.slice(-2)>14)&&!((w===1||w===2)&&s.soccer&&d>=s.soccer&&!p.block.includes(d))}).length;
+ const easier=[...all].filter(d=>{if(dates[d]||p.dateNotes?.[d]?.preferOff)return false;const w=new Date(d+'T12:00Z').getUTCDay();return (!blockMonth||p.block.includes(d))&&w>0&&w<6&&!(w===4&&+d.slice(-2)>14)&&!((w===1||w===2)&&s.soccer&&d>=s.soccer&&!p.block.includes(d))}).length;
  const short=Math.max(0,gap-potential),cushion=potential-gap;
  const urgency=!gap?0:Math.min(95,(short?42:cushion<500?32:cushion<1000?19:4)+Math.max(0,20-2*easier)+Math.max(0,10-backups)+Math.max(0,22-2*days.length)+Math.min(14,lost.size*4));
  out[m]={days,goal,gap,potential,short,cushion,backups,easier,open:open.size,unverified:days.filter(d=>!open.has(d)).length,lost:[...lost].filter(d=>!dates[d]&&!kinds.some(k=>mine.has(key(k,d)))).length,urgency,
@@ -40,6 +40,7 @@ export function recommend(p,s,k,now=Date.now()){
  const double=mine.some(x=>x.endsWith('|'+d));if(double&&!h(d))return null;
  if(h(d)&&holidays.length&&(s.rule==='shift'||s.rule==='date'&&!holidays.includes(d)||s.rule==='day'&&k==='day'&&turn.some(x=>x.startsWith('day|')&&h(x.split('|')[1]))))return null;
  let score=35-Math.min(i,30)*1.6; if(i>=rr.length){score-=95;r.push('unranked backup · preferred pay falls short')}function add(n,t){score+=n;r.push(t)}
+ if(p.dateNotes?.[d]?.preferOff)add(-45,p.dateNotes[d].label+' · prefer off');
  if(h(d)){add(k==='day'?350:180,'holiday premium');if(d===p.firstHoliday)add(k==='day'?40:2,'preferred holiday');if(k==='us'&&double)add(-28,'long holiday double')}
  if(gap>0)add(risk[mon].urgency,'month: '+risk[mon].level.toLowerCase()+' · '+risk[mon].days.length+' preferred dates left');
  if(mon===earliest)add(18,'earliest month below 70%');if(gap<=0)add(-110,'monthly goal met');else add(30*Math.min(1,gap/Math.max(1,s.goals[mon])), 'month still short');
