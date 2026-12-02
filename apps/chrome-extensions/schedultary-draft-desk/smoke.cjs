@@ -3,8 +3,24 @@ const {chromium}=require(process.env.PLAYWRIGHT_CORE || 'playwright-core'),asser
 (async()=>{const folder=process.argv[2];if(!folder)throw Error('Pass unpacked folder');const ctx=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,args:['--disable-extensions-except='+folder,'--load-extension='+folder]});
 try{const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker');const id=new URL(sw.url()).host;
 const page=await ctx.newPage();await page.goto('chrome-extension://'+id+'/desk.html');await page.locator('article').first().waitFor();
-const mine=page.getByRole('button',{name:'Mine',exact:true}).first();await mine.click();assert.match(await page.locator('#best article').first().innerText(),/1\/2/);await page.locator('#undo').click();assert.match(await page.locator('#best article').first().innerText(),/0\/2/);
-const card=page.locator('#best article .row').first(),title=await card.locator('b').innerText();await card.getByText('Taken',{exact:true}).click();assert.notEqual(await card.locator('b').innerText(),title);await page.reload();await page.locator('article').first().waitFor();assert.notEqual(await card.locator('b').innerText(),title);await page.locator('#undo').click();assert.equal(await card.locator('b').innerText(),title);
+await page.locator('#best .manual summary').first().click();const mine=page.getByRole('button',{name:'Mine',exact:true}).first();await mine.click();assert.match(await page.locator('#best article').first().innerText(),/1\/2/);await page.locator('#undo').click();assert.match(await page.locator('#best article').first().innerText(),/0\/2/);
+const card=page.locator('#best article .row').first(),title=await card.locator('b').innerText();await card.locator('.manual summary').click();await card.getByText('Taken',{exact:true}).click();assert.notEqual(await card.locator('b').innerText(),title);await page.reload();await page.locator('article').first().waitFor();assert.notEqual(await card.locator('b').innerText(),title);await page.locator('#undo').click();assert.equal(await card.locator('b').innerText(),title);
 await page.locator('#next').click();assert.match(await page.locator('#round').innerText(),/2/);
 const mock=await ctx.newPage();await mock.route('https://schedultary.com/drafts',r=>r.fulfill({contentType:'text/html',body:'<h3 id="plan-round-r4-six-month-20261121">Calendar</h3><button role="checkbox" aria-label="US PM, Mon Jan 11, Open.">11</button>'}));await mock.goto('https://schedultary.com/drafts');let msg=()=>sw.evaluate(async()=>{const [t]=await chrome.tabs.query({active:true,currentWindow:true});return chrome.tabs.sendMessage(t.id,{type:'scan'})});assert.equal((await msg()).seen['us|2027-01-11'],'open');await mock.locator('button').evaluate(n=>n.setAttribute('aria-label','US PM, Mon Jan 11, Taken.'));assert.equal((await msg()).seen['us|2027-01-11'],'unavailable');console.log('Extension loaded; local plan, recommendations, Mine, Taken, Undo, persistence, next turn, and changing calendar fixture passed.');
+
+// Observe actual changes in an isolated page, through the real extension worker and panel.
+const plan=require('node:fs').readFileSync(folder+'/local-plan.json','utf8'),p=JSON.parse(plan);
+const d=p.rank.us[0],k='us|'+d,stamp=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00Z')).replace(',','');
+await mock.evaluate(({draft,owner,stamp})=>{
+ document.body.replaceChildren();const select=document.createElement('select');select.add(new Option(draft));document.body.append(select);
+ const feed=document.createElement('section');feed.id='draft-feed';document.body.append(feed);
+ const entry=document.createElement('li');entry.textContent=owner+' picked US PM, '+stamp+' · Round 2';feed.append(entry);
+},{draft:p.draftName,owner:p.ownerName,stamp});
+const stored=status=>page.waitForFunction(async({k,status})=>(await chrome.storage.local.get('board')).board?.[k]?.status===status,{k,status},{timeout:9000});
+await stored('mine');await page.waitForFunction(()=>document.querySelector('#best').innerText.includes('US PM · 1/2'));
+await mock.locator('li').evaluate((n,stamp)=>n.textContent='Example Resident picked US PM, '+stamp+' · Round 2',stamp);
+await stored('taken');await page.waitForFunction(()=>document.querySelector('#best').innerText.includes('US PM · 0/2'));
+assert.equal(await page.locator('#supply .supply').count(),Object.keys(p.goals).length);
+await mock.evaluate(({stamp})=>{document.querySelector('li').remove();const b=document.createElement('button');b.setAttribute('aria-label','US PM, '+stamp+', Open.');document.body.append(b)},{stamp});
+await stored('open');console.log('Passed: MV3 load, manual undo, calendar updates, live-room ownership, pay/turn ledger updates, reopening and month display.');
 }finally{await ctx.close()}})().catch(e=>{console.error(e);process.exitCode=1});

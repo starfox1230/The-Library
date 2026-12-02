@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {monthly,pressure,recommend} from './extension/engine.js';
+const a='2030-01-07',b='2030-02-04',c='2030-02-05',m='2030-02';
+const p={slots:{day:{},neuro:{[b]:450},us:{[a]:500,[b]:500,[c]:500}},rank:{day:[],neuro:[b],us:[a,b,c]},goals:{'2030-01':500,[m]:1000},holidays:[],block:[],rare:[]};
+const s={...p,round:1,rule:'date',seen:{},mark:{},board:{}};
+const risk=()=>pressure(p,s)[m];
+assert.deepEqual(risk().days,[b,c]);assert.equal(risk().unverified,2);assert.equal(risk().potential,1000);
+s.board['us|'+b]={status:'taken',at:10};
+assert.equal(risk().potential,950);assert.equal(risk().short,50);assert.equal(risk().lost,0);assert.equal(monthly(p,s)[m],undefined);
+s.board['neuro|'+b]={status:'unavailable',at:10};assert.equal(risk().lost,1);assert.equal(risk().short,500);
+s.board['us|'+c]={status:'mine',round:1,at:11};assert.equal(monthly(p,s)[m],500);assert.equal(risk().days.length,0);assert.equal(risk().gap,500);
+s.board['us|'+b]={status:'open',at:12};assert.equal(risk().open,1);assert.equal(risk().short,0);assert(recommend(p,s,'us').some(x=>x.d===b));
+console.log('Passed: distinct dates, competing PMs, lost preferred pay, unknown/open, confirmed pay and reopened supply.');
