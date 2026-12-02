@@ -4,6 +4,9 @@ const d='2030-01-08',p={slots:{day:{[d]:1000},us:{[d]:500},neuro:{[d]:500}},holi
 const fit=k=>calendarSlot(p,s,k,d);
 assert.equal(fit('neuro').tone,'ideal');assert.equal(fit('neuro').evidence,'Availability unverified');
 s.board['us|'+d]={status:'mine',round:1};assert.equal(fit('us').tone,'mine');assert.equal(fit('neuro').label,'US PM conflict');
+assert.notEqual(fit('day').tone,'blocked');
+s.board={'day|2030-01-08':{status:'mine',round:1}};assert.notEqual(fit('us').tone,'blocked');
+s.board['us|'+d]={status:'mine',round:1};assert.equal(fit('day').tone,'mine');assert.equal(fit('us').tone,'mine');
 p.holidays=[d];assert.notEqual(fit('day').tone,'blocked');assert.equal(fit('neuro').tone,'blocked');
 s.board={};p.dateNotes={[d]:{label:'Family birthday',preferOff:true}};assert.equal(fit('neuro').tone,'caution');
 s.board['neuro|'+d]={status:'taken'};assert.equal(fit('neuro').label,'Taken');

@@ -1,4 +1,4 @@
-import {key,kinds,names,ownership} from './engine.js';
+import {key,kinds,names,ownership,sameDayConflict} from './engine.js';
 
 // Personal fit is separate from live availability and month urgency.
 export function calendarSlot(p,s,k,d,marks=ownership(s)){
@@ -9,8 +9,8 @@ export function calendarSlot(p,s,k,d,marks=ownership(s)){
  const make=(tone,label,detail)=>({tone,label,detail,evidence,note:note?.label,rank,pay});
  if(entry?.status==='mine')return make('mine','Yours','Already assigned to you.');
  if(entry?.status==='taken'||f==='taken')return make('blocked','Taken','Another resident holds this shift.');
- const other=kinds.find(o=>o!==k&&marks[key(o,d)]?.status==='mine'&&(!holiday||(k!=='day'&&o!=='day')));
- if(other)return make('blocked',other==='neuro'?'Neuro conflict':names[other]+' conflict','You already hold '+names[other]+' that date. Your plan permits holiday daytime + evening, never two evenings.');
+ const other=kinds.find(o=>marks[key(o,d)]?.status==='mine'&&sameDayConflict(p,d,k,o));
+ if(other)return make('blocked',other==='neuro'?'Neuro conflict':names[other]+' conflict','You already hold '+names[other]+' that date. US Day and US PM can be combined; US PM and Neuro Evening cannot.');
  if(f==='unavailable')return make('blocked','Unavailable','Schedultary marked this shift unavailable; the owner is not identified.');
  if(pay==null){
  const rule=p.exclusions?.find(x=>d>=x.start&&d<=x.end);

@@ -1,5 +1,12 @@
 export const kinds=['day','neuro','us'], names={day:'US Day',neuro:'Neuro Evening',us:'US PM'};
 export const key=(k,d)=>k+'|'+d;
+// US Day + US PM can be worked together. Two evenings cannot.
+// Keep the existing holiday exception for US Day + Neuro.
+export function sameDayConflict(p,d,a,b){
+ if(a===b)return false;
+ if(a!=='day'&&b!=='day')return true;
+ return (a==='neuro'||b==='neuro')&&!p.holidays.includes(d);
+}
 export function ownership(s){
  const marks={...s.mark};for(const [id,f] of Object.entries(s.board||{})){
  if(marks[id]&&(marks[id].at>=f.at||f.status==='unavailable'||(!marks[id].at&&f.status==='open')))continue;
@@ -14,12 +21,15 @@ export function pressure(p,s){
  if(!d.startsWith(m))continue;
  const id=key(k,d),isRank=s.rank[k].includes(d),f=s.board?.[id]?.status||s.seen?.[id]?.v;
  if(marks[id]||['unavailable','taken'].includes(f)){if(isRank&&!mine.has(id))lost.add(d);continue}
- if(kinds.some(other=>mine.has(key(other,d))&&(!p.holidays.includes(d)||(other==='day')===(k==='day'))))continue;
+ if(kinds.some(other=>mine.has(key(other,d))&&sameDayConflict(p,d,k,other)))continue;
  all.add(d);if(!isRank)continue;
- const v=dates[d]??={day:0,pm:0};const field=k==='day'?'day':'pm';v[field]=Math.max(v[field],pay);
+ const v=dates[d]??={day:0,us:0,neuro:0};v[k]=s.board?.[id]?.pay??pay;
  if(f==='open')open.add(d);
  }
- const days=Object.keys(dates).sort(),potential=days.reduce((n,d)=>n+(p.holidays.includes(d)?dates[d].day+dates[d].pm:Math.max(dates[d].day,dates[d].pm)),0);
+ const days=Object.keys(dates).sort(),potential=days.reduce((n,d)=>{
+ const {day,us,neuro}=dates[d];
+ return n+Math.max(day+us,neuro+(sameDayConflict(p,d,'day','neuro')?0:day));
+ },0);
  const gap=Math.max(0,goal-(sum[m]||0)),backups=[...all].filter(x=>!dates[x]).length;
  const blockMonth=p.block.some(d=>d.startsWith(m));
  const easier=[...all].filter(d=>{if(dates[d]||p.dateNotes?.[d]?.preferOff)return false;const w=new Date(d+'T12:00Z').getUTCDay();return (!blockMonth||p.block.includes(d))&&w>0&&w<6&&!(w===4&&+d.slice(-2)>14)&&!((w===1||w===2)&&s.soccer&&d>=s.soccer&&!p.block.includes(d))}).length;
@@ -36,8 +46,8 @@ export function recommend(p,s,k,now=Date.now()){
  const h=d=>p.holidays.includes(d),holidays=turn.map(id=>id.split('|')[1]).filter(h),rr=s.rank[k],earliest=Object.keys(s.goals).sort().find(m=>(sum[m]||0)<s.goals[m]*.7);
  const alternates=Object.keys(p.slots[k]).filter(d=>!rr.includes(d)&&risk[d.slice(0,7)]?.short>0);
  return [...rr,...alternates].map((d,i)=>{const id=key(k,d),mon=d.slice(0,7),w=new Date(d+'T12:00Z').getUTCDay(),gap=s.goals[mon]-(sum[mon]||0),obs=s.board?.[id]?{v:s.board[id].status,at:s.board[id].at}:s.seen[id],r=[];
- if(!p.slots[k][d]||marks[id]||obs?.v==='unavailable'||s.sheetMode&&obs?.v!=='open'||turn.some(other=>other===id)||mine.some(x=>x.endsWith('|'+d)&&k!=='day'&&!x.startsWith('day|')))return null;
- const double=mine.some(x=>x.endsWith('|'+d));if(double&&!h(d))return null;
+ if(!p.slots[k][d]||marks[id]||obs?.v==='unavailable'||s.sheetMode&&obs?.v!=='open'||kinds.some(other=>marks[key(other,d)]?.status==='mine'&&sameDayConflict(p,d,k,other)))return null;
+ const double=mine.some(x=>x.endsWith('|'+d));
  if(h(d)&&holidays.length&&(s.rule==='shift'||s.rule==='date'&&!holidays.includes(d)||s.rule==='day'&&k==='day'&&turn.some(x=>x.startsWith('day|')&&h(x.split('|')[1]))))return null;
  let score=35-Math.min(i,30)*1.6; if(i>=rr.length){score-=95;r.push('unranked backup · preferred pay falls short')}function add(n,t){score+=n;r.push(t)}
  if(p.dateNotes?.[d]?.preferOff)add(-45,p.dateNotes[d].label+' · prefer off');

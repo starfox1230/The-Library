@@ -11,3 +11,19 @@ s.board['neuro|'+b]={status:'unavailable',at:10};assert.equal(risk().lost,1);ass
 s.board['us|'+c]={status:'mine',round:1,at:11};assert.equal(monthly(p,s)[m],500);assert.equal(risk().days.length,0);assert.equal(risk().gap,500);
 s.board['us|'+b]={status:'open',at:12};assert.equal(risk().open,1);assert.equal(risk().short,0);assert(recommend(p,s,'us').some(x=>x.d===b));
 console.log('Passed: distinct dates, competing PMs, lost preferred pay, unknown/open, confirmed pay and reopened supply.');
+
+const double={...p,slots:{day:{[b]:1000},neuro:{[b]:600},us:{[b]:500}},rank:{day:[b],neuro:[b],us:[b]},goals:{[m]:1800}};
+const draft={...s,rank:double.rank,goals:double.goals,board:{}};
+assert.deepEqual(pressure(double,draft)[m].days,[b]);
+assert.equal(pressure(double,draft)[m].potential,1500);
+draft.board['day|'+b]={status:'mine',round:1};
+assert.equal(pressure(double,draft)[m].potential,500);
+assert(recommend(double,draft,'us').some(x=>x.d===b));
+assert(!recommend(double,draft,'neuro').some(x=>x.d===b));
+draft.board={'us|2030-02-04':{status:'mine',round:1}};
+assert(recommend(double,draft,'day').some(x=>x.d===b));
+assert.equal(pressure(double,draft)[m].potential,1000);
+draft.board['day|'+b]={status:'mine',round:1};
+assert.equal(monthly(double,draft)[m],1500);
+assert.equal(pressure(double,draft)[m].potential,0);
+console.log('Passed: regular US Day + US PM pairing in either order, compatible projections and evening conflicts.');
