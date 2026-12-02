@@ -14,13 +14,14 @@ function draw(){const state=source==='sheets'?sheetState(s,feed):s,marks=ownersh
  if(owned.length)btn.classList.add('day-owned');
  if(hiddenOwned.length)btn.append(el('span','Yours · '+hiddenOwned.map(k=>embedded?short[k]:names[k]).join(', '),'mine'));
  const note=p.dateNotes?.[d];if(note)btn.append(el('span',embedded?'Birthday':note.label,'note'));
- const summary=[];for(const k of chosen){const v=calendarSlot(p,state,k,d,marks),label=(chosen.length>1?(embedded?short[k]:names[k])+' · ':'')+v.label;
+ const summary=[];for(const k of chosen){const v=calendarSlot(p,state,k,d,marks);if(v.tone==='absent')continue;const label=(chosen.length>1?(embedded?short[k]:names[k])+' · ':'')+v.label;
  const chip=el('span',label,v.tone+(v.evidence==='Availability unverified'&&['ideal','good','backup','caution'].includes(v.tone)?' unknown':''));chip.dataset.kind=k;chip.title=names[k]+': '+v.detail+' '+v.evidence;btn.append(chip);summary.push(names[k]+' '+v.label)}
- btn.setAttribute('aria-label',fmt(d,{month:'long',day:'numeric'})+'. '+[...hiddenOwned.map(k=>names[k]+' Yours'),...summary].join('; ')+(note?'. '+note.label:''));
+ const descriptions=[...hiddenOwned.map(k=>names[k]+' Yours'),...summary];if(note)descriptions.push(note.label);
+ btn.setAttribute('aria-label',[fmt(d,{month:'long',day:'numeric'}),...descriptions].join('. '));
  btn.onclick=()=>{pick=d;draw();grid.querySelector('[data-date="'+d+'"]')?.focus({preventScroll:true})};nodes.push(btn)
  }grid.replaceChildren(...nodes);
  const detail=$('detail');detail.replaceChildren(el('strong',pick?fmt(pick,{weekday:'long',month:'long',day:'numeric'}):'Select a date for shift details.'));
- if(pick){if(p.dateNotes?.[pick])detail.append(el('p',p.dateNotes[pick].label));for(const k of chosen){const v=calendarSlot(p,state,k,pick,marks),line=el('p','');line.append(el('i',names[k]+' · '+v.label+' '),document.createTextNode(v.detail+' '+v.evidence+(v.pay!=null?' · $'+v.pay.toLocaleString():'')));detail.append(line)}}
+ if(pick){if(p.dateNotes?.[pick])detail.append(el('p',p.dateNotes[pick].label));for(const k of chosen){const v=calendarSlot(p,state,k,pick,marks);if(v.tone==='absent')continue;const line=el('p','');line.append(el('i',names[k]+' · '+v.label+' '),document.createTextNode(v.detail+' '+v.evidence+(v.pay!=null?' · $'+v.pay.toLocaleString():'')));detail.append(line)}}
 }
 function status(){$('turn-link').hidden=source!=='sheets';$('sync-state').textContent=source==='sheets'?sheetLabel(feed):'Schedultary · last visible draft observations'}
 function poll(force=false){if(!embedded&&source==='sheets'&&!document.hidden)chrome.runtime.sendMessage({type:'refresh-sheet',force}).catch(()=>{})}

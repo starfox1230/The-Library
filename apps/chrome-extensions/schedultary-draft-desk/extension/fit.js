@@ -9,13 +9,13 @@ export function calendarSlot(p,s,k,d,marks=ownership(s)){
  const make=(tone,label,detail)=>({tone,label,detail,evidence,note:note?.label,rank,pay});
  if(entry?.status==='mine')return make('mine','Yours','Already assigned to you.');
  if(entry?.status==='taken'||f==='taken')return make('blocked','Taken','Another resident holds this shift.');
- const other=kinds.find(o=>marks[key(o,d)]?.status==='mine'&&sameDayConflict(p,d,k,o));
- if(other)return make('blocked',other==='neuro'?'Neuro conflict':names[other]+' conflict','You already hold '+names[other]+' that date. US Day and US PM can be combined; US PM and Neuro Evening cannot.');
  if(f==='unavailable')return make('blocked','Unavailable','Schedultary marked this shift unavailable; the owner is not identified.');
  if(pay==null){
  const rule=p.exclusions?.find(x=>d>=x.start&&d<=x.end);
- return rule?make('blocked',rule.label,'Protected in your plan.'):w===0?make('blocked','Sunday','No Sunday moonlighting.'):make('absent','No slot','Not an eligible slot in the local draft plan.');
+ return rule?make('blocked',rule.label,'Protected in your plan.'):w===0?make('blocked','Sunday','No Sunday moonlighting.'):make('absent','','');
  }
+ const other=kinds.find(o=>marks[key(o,d)]?.status==='mine'&&sameDayConflict(p,d,k,o));
+ if(other)return make('blocked',other==='neuro'?'Neuro conflict':names[other]+' conflict','You already hold '+names[other]+' that date. US Day and US PM can be combined; US PM and Neuro Evening cannot.');
  const turn=Object.entries(marks).filter(([,v])=>v.status==='mine'&&v.round===s.round).map(([id])=>id);
  const held=turn.map(x=>x.split('|')[1]).filter(x=>p.holidays.includes(x));
  if(turn.filter(x=>x.startsWith(k+'|')).length>=2||holiday&&held.length&&(s.rule==='shift'||s.rule==='date'&&!held.includes(d)||s.rule==='day'&&k==='day'&&turn.some(x=>x.startsWith('day|')&&p.holidays.includes(x.split('|')[1]))))return make('wait','Next turn','Your current round limit applies. This is not a permanent conflict.');

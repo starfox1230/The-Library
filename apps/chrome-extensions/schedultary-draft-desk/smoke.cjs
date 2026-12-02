@@ -24,11 +24,15 @@ assert.equal(await page.locator('#supply .supply').count(),Object.keys(p.goals).
 await mock.evaluate(({stamp})=>{document.querySelector('li').remove();const b=document.createElement('button');b.setAttribute('aria-label','US PM, '+stamp+', Open.');document.body.append(b)},{stamp});
 await stored('open');await mock.close();console.log('Passed: MV3 load, manual undo, calendar updates, live-room ownership, pay/turn ledger updates, reopening and month display.');
 const cal=await ctx.newPage();await cal.goto('chrome-extension://'+id+'/calendar.html');await cal.locator('.day').first().waitFor();
-assert.equal(await cal.locator('#type').inputValue(),'all');assert.equal(await cal.locator('.day').first().locator('[data-kind]').count(),3);
-await cal.locator('#month').selectOption(d.slice(0,7));await cal.locator('#type').selectOption('neuro');
-const cell=cal.locator('[data-date="'+d+'"]');await cell.click();assert.match(await cal.locator('#detail').innerText(),/Neuro Evening/);
+assert.equal(await cal.locator('#type').inputValue(),'all');
+const noShifts=cal.locator('[data-date="2027-01-01"]');assert.equal(await noShifts.locator('[data-kind]').count(),0);
+assert.equal(await noShifts.getAttribute('aria-label'),'January 1');
+await noShifts.click();assert.equal(await cal.locator('#detail p').count(),0);
+const calDate=p.rank.neuro.find(d=>p.slots.us[d]),calKey='us|'+calDate;
+await cal.locator('#month').selectOption(calDate.slice(0,7));await cal.locator('#type').selectOption('neuro');
+const cell=cal.locator('[data-date="'+calDate+'"]');await cell.click();assert.match(await cal.locator('#detail').innerText(),/Neuro Evening/);
 assert.equal(await cell.evaluate(n=>n.classList.contains('day-owned')),false,'Clicking a date does not mark it owned');
-await sw.evaluate(async(k)=>{const {board={}}=await chrome.storage.local.get('board');board[k]={status:'mine',at:Date.now()};await chrome.storage.local.set({board})},k);
+await sw.evaluate(async(k)=>{const {board={}}=await chrome.storage.local.get('board');board[k]={status:'mine',at:Date.now()};await chrome.storage.local.set({board})},calKey);
 await cell.locator('.blocked').waitFor();assert.equal(await cell.locator('.blocked').innerText(),'US PM conflict');
 assert.equal(await cell.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(185, 217, 255)');
 assert.equal(await cell.locator('.mine').innerText(),'Yours · US PM');
@@ -43,7 +47,7 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await cal.waitForFunction(()=>/checked|read failed/.test(document.querySelector('#sync-state').textContent),null,{timeout:24000});
  const {sheetFeed:f,board:other}=await sw.evaluate(()=>chrome.storage.local.get(['sheetFeed','board']));
  assert.ok(!f.problem,'Google Sheets read failed in Chrome');assert.ok(Object.keys(f.board).length>350);
- assert.equal(other[k]?.status,'mine');assert.match(await cal.locator('#sync-state').innerText(),/Google Sheets · checked/);
+ assert.equal(other[calKey]?.status,'mine');assert.match(await cal.locator('#sync-state').innerText(),/Google Sheets · checked/);
  const turn=await ctx.newPage();await turn.goto('chrome-extension://'+id+'/turn.html');
  await turn.locator('#picks .row').first().waitFor();
  assert.ok(await turn.locator('#picks .row').count()<=6);assert(await turn.locator('#apply').isDisabled());
