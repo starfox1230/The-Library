@@ -4,6 +4,7 @@ import {sheetState,sheetLabel} from './sheet-feed.js';
 const $=id=>document.getElementById(id), el=(t,v,c)=>{const n=document.createElement(t);n.textContent=v;if(c)n.className=c;return n};
 const dt=d=>new Date(d+'T12:00Z'),fmt=(d,options)=>dt(d).toLocaleDateString('en-US',{...options,timeZone:'UTC'});
 const short={day:'USD',neuro:'NPM',us:'USPM'};
+const conflictLabel={day:'US Day blocked',neuro:'Neuro blocked',us:'US PM blocked'};
 let p,s,month,type,pick,months,source='schedultary',feed;const embedded=window.parent!==window;
 function draw(){const state=source==='sheets'?sheetState(s,feed):s,marks=ownership(state),chosen=type==='all'?kinds:[type],monthDate=dt(month+'-01'),start=monthDate.getUTCDay(),len=new Date(Date.UTC(monthDate.getUTCFullYear(),monthDate.getUTCMonth()+1,0)).getUTCDate();
  $('source').value=source;status();$('prev').disabled=month===months[0];$('next').disabled=month===months.at(-1);$('month').value=month;$('type').value=type;
@@ -15,7 +16,7 @@ function draw(){const state=source==='sheets'?sheetState(s,feed):s,marks=ownersh
  if(hiddenOwned.length)btn.append(el('span','Yours · '+hiddenOwned.map(k=>embedded?short[k]:names[k]).join(', '),'mine'));
  const note=p.dateNotes?.[d];if(note)btn.append(el('span',embedded?'Birthday':note.label,'note'));
  const summary=[];for(const k of chosen){const v=calendarSlot(p,state,k,d,marks);if(v.tone==='absent')continue;const label=(chosen.length>1?(embedded?short[k]:names[k])+' · ':'')+v.label;
- const chip=el('span',v.conflict?'':label,v.tone+(v.conflict?' conflict-marker':v.evidence==='Availability unverified'&&['ideal','good','backup','caution'].includes(v.tone)?' unknown':''));chip.dataset.kind=k;
+ const chip=el('span',v.conflict?conflictLabel[k]:label,v.tone+(v.conflict?' conflict-marker':v.evidence==='Availability unverified'&&['ideal','good','backup','caution'].includes(v.tone)?' unknown':''));chip.dataset.kind=k;
  if(v.conflict)chip.setAttribute('aria-hidden','true');else chip.title=names[k]+': '+v.detail+' '+v.evidence;
  btn.append(chip);summary.push(names[k]+' '+v.label)}
  const descriptions=[...hiddenOwned.map(k=>names[k]+' Yours'),...summary];if(note)descriptions.push(note.label);
@@ -23,7 +24,7 @@ function draw(){const state=source==='sheets'?sheetState(s,feed):s,marks=ownersh
  btn.onclick=()=>{pick=d;draw();grid.querySelector('[data-date="'+d+'"]')?.focus({preventScroll:true})};nodes.push(btn)
  }grid.replaceChildren(...nodes);
  const detail=$('detail');detail.replaceChildren(el('strong',pick?fmt(pick,{weekday:'long',month:'long',day:'numeric'}):'Select a date for shift details.'));
- if(pick){if(p.dateNotes?.[pick])detail.append(el('p',p.dateNotes[pick].label));for(const k of chosen){const v=calendarSlot(p,state,k,pick,marks);if(v.tone==='absent')continue;const line=el('p','');line.append(el('i',names[k]+' · '+v.label));if(!v.conflict)line.append(document.createTextNode(' '+v.detail+' '+v.evidence+(v.pay!=null?' · $'+v.pay.toLocaleString():'')));detail.append(line)}}
+ if(pick){if(p.dateNotes?.[pick])detail.append(el('p',p.dateNotes[pick].label));for(const k of chosen){const v=calendarSlot(p,state,k,pick,marks);if(v.tone==='absent')continue;const line=el('p','');line.append(el('i',names[k]+' · '+v.label));line.append(document.createTextNode(' '+v.detail));if(!v.conflict)line.append(document.createTextNode(' '+v.evidence+(v.pay!=null?' · $'+v.pay.toLocaleString():'')));detail.append(line)}}
 }
 function status(){$('turn-link').hidden=source!=='sheets';$('sync-state').textContent=source==='sheets'?sheetLabel(feed):'Schedultary · last visible draft observations'}
 function poll(force=false){if(!embedded&&source==='sheets'&&!document.hidden)chrome.runtime.sendMessage({type:'refresh-sheet',force}).catch(()=>{})}

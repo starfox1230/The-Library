@@ -12,4 +12,5 @@ s.board={};p.dateNotes={[d]:{label:'Family birthday',preferOff:true}};assert.equ
 s.board['neuro|'+d]={status:'taken'};assert.equal(fit('neuro').label,'Taken');
 s.board['neuro|'+d]={status:'open'};assert.equal(fit('neuro').evidence,'Last seen open');
 s.mark={'neuro|2030-01-01':{status:'mine',round:1},'neuro|2030-01-02':{status:'mine',round:1}};assert.equal(fit('neuro').tone,'wait');s.round=2;assert.equal(fit('neuro').tone,'caution');
+delete p.slots.neuro[d];s.board['neuro|'+d]={status:'unavailable',pay:0};assert.equal(fit('neuro').tone,'absent');
 console.log('Calendar fit tests passed');

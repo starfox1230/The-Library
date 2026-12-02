@@ -33,7 +33,8 @@ await cal.locator('#month').selectOption(calDate.slice(0,7));await cal.locator('
 const cell=cal.locator('[data-date="'+calDate+'"]');await cell.click();assert.match(await cal.locator('#detail').innerText(),/Neuro Evening/);
 assert.equal(await cell.evaluate(n=>n.classList.contains('day-owned')),false,'Clicking a date does not mark it owned');
 await sw.evaluate(async(k)=>{const {board={}}=await chrome.storage.local.get('board');board[k]={status:'mine',at:Date.now()};await chrome.storage.local.set({board})},calKey);
-const marker=cell.locator('.conflict-marker');await marker.waitFor();assert.equal(await marker.innerText(),'');
+const marker=cell.locator('.conflict-marker');await marker.waitFor();assert.equal(await marker.innerText(),'Neuro blocked');
+assert.match(await cal.locator('#detail').innerText(),/You already hold US PM that day/);
 assert.equal(await marker.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(16, 19, 22)');
 assert.match(await cell.getAttribute('aria-label'),/Neuro Evening Blocked/);
 assert.equal(await cell.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(185, 217, 255)');
@@ -56,7 +57,7 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  assert.match(await turn.locator('#picks a').first().getAttribute('href'),/#gid=\d+&range=D\d+$/);
  await turn.close();await cal.bringToFront();
  const initialStatus=await cal.locator('#sync-state').innerText();await cal.waitForFunction(first=>document.querySelector('#sync-state').textContent!==first,initialStatus,{timeout:25000});assert.match(await cal.locator('#sync-state').innerText(),/Google Sheets · checked/);
- await cal.locator('#source').selectOption('schedultary');await marker.waitFor();assert.equal(await marker.innerText(),'');
+ await cal.locator('#source').selectOption('schedultary');await marker.waitFor();assert.equal(await marker.innerText(),'Neuro blocked');
  console.log('Real workbook read in Chrome through the read-only feed, automatic recheck and separate mode verified.');
 }
 }finally{await ctx.close()}})().catch(e=>{console.error(e);process.exitCode=1});

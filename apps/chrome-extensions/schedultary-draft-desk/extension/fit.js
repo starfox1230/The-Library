@@ -9,13 +9,14 @@ export function calendarSlot(p,s,k,d,marks=ownership(s)){
  const make=(tone,label,detail)=>({tone,label,detail,evidence,note:note?.label,rank,pay});
  if(entry?.status==='mine')return make('mine','Yours','Already assigned to you.');
  if(entry?.status==='taken'||f==='taken')return make('blocked','Taken','Another resident holds this shift.');
+ if(k==='neuro'&&holiday&&pay==null&&s.board?.[id]?.pay===0)return make('absent','','');
  if(f==='unavailable')return make('blocked','Unavailable','Schedultary marked this shift unavailable; the owner is not identified.');
  if(pay==null){
  const rule=p.exclusions?.find(x=>d>=x.start&&d<=x.end);
  return rule?make('blocked',rule.label,'Protected in your plan.'):w===0?make('blocked','Sunday','No Sunday moonlighting.'):make('absent','','');
  }
  const other=kinds.find(o=>marks[key(o,d)]?.status==='mine'&&sameDayConflict(p,d,k,o));
- if(other)return {...make('blocked','Blocked',''),conflict:true};
+ if(other)return {...make('blocked','Blocked','You already hold '+names[other]+' that day.'),conflict:true};
  const turn=Object.entries(marks).filter(([,v])=>v.status==='mine'&&v.round===s.round).map(([id])=>id);
  const held=turn.map(x=>x.split('|')[1]).filter(x=>p.holidays.includes(x));
  if(turn.filter(x=>x.startsWith(k+'|')).length>=2||holiday&&held.length&&(s.rule==='shift'||s.rule==='date'&&!held.includes(d)||s.rule==='day'&&k==='day'&&turn.some(x=>x.startsWith('day|')&&p.holidays.includes(x.split('|')[1]))))return make('wait','Next turn','Your current round limit applies. This is not a permanent conflict.');
@@ -24,6 +25,8 @@ export function calendarSlot(p,s,k,d,marks=ownership(s)){
  const laterThu=w===4&&+d.slice(-2)>14, outside=p.block.some(x=>x.slice(0,7)===d.slice(0,7))&&!p.block.includes(d);
  if(rank)return make('ideal','#'+rank+' pick','On your '+names[k]+' rank list.'+(practice?' Possible soccer practice.':'')+(laterThu?' Possible book club.':''));
  if(practice||laterThu||outside||w===6)return make('caution',practice?'Soccer?':laterThu?'Book club?':outside?'Vacation?':'Saturday','Eligible backup with a family-time tradeoff.');
- if(w===5&&k==='neuro'||w===4&&+d.slice(-2)<=14||p.block.includes(d))return make('good','Good fit','Fits a preferred weekday or planned work block; not currently ranked.');
+ if(w===5&&k==='neuro')return make('good','Good fit','Friday Neuro fits your preferences but is not on your local rank list.');
+ if(w===4&&+d.slice(-2)<=14)return make('good','Good fit','Early Thursday fits your preferences but is not on your local rank list.');
+ if(p.block.includes(d))return make('good','Good fit','Inside your planned workweek but not on your local rank list.');
  return make('backup','Backup','Eligible, but not on your current rank list.');
 }
