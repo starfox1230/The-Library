@@ -3,7 +3,7 @@ import {calendarSlot} from './extension/fit.js';
 const d='2030-01-08',p={slots:{day:{[d]:1000},us:{[d]:500},neuro:{[d]:500}},holidays:[],block:[]},s={rank:{day:[],us:[],neuro:[d]},mark:{},seen:{},board:{},round:1,soccer:'2030-03-01',rule:'date'};
 const fit=k=>calendarSlot(p,s,k,d);
 assert.equal(fit('neuro').tone,'ideal');assert.equal(fit('neuro').evidence,'Availability unverified');
-s.board['us|'+d]={status:'mine',round:1};assert.equal(fit('us').tone,'mine');assert.equal(fit('neuro').label,'US PM conflict');
+s.board['us|'+d]={status:'mine',round:1};assert.equal(fit('us').tone,'mine');assert.equal(fit('neuro').conflict,true);assert.equal(fit('neuro').label,'Blocked');
 assert.notEqual(fit('day').tone,'blocked');
 s.board={'day|2030-01-08':{status:'mine',round:1}};assert.notEqual(fit('us').tone,'blocked');
 s.board['us|'+d]={status:'mine',round:1};assert.equal(fit('day').tone,'mine');assert.equal(fit('us').tone,'mine');
