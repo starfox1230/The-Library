@@ -44,6 +44,11 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  const {sheetFeed:f,board:other}=await sw.evaluate(()=>chrome.storage.local.get(['sheetFeed','board']));
  assert.ok(!f.problem,'Google Sheets read failed in Chrome');assert.ok(Object.keys(f.board).length>350);
  assert.equal(other[k]?.status,'mine');assert.match(await cal.locator('#sync-state').innerText(),/Google Sheets · checked/);
+ const turn=await ctx.newPage();await turn.goto('chrome-extension://'+id+'/turn.html');
+ await turn.locator('#picks .row').first().waitFor();
+ assert.ok(await turn.locator('#picks .row').count()<=6);assert(await turn.locator('#apply').isDisabled());
+ assert.match(await turn.locator('#picks a').first().getAttribute('href'),/#gid=\d+&range=D\d+$/);
+ await turn.close();await cal.bringToFront();
  const initialStatus=await cal.locator('#sync-state').innerText();await cal.waitForFunction(first=>document.querySelector('#sync-state').textContent!==first,initialStatus,{timeout:25000});assert.match(await cal.locator('#sync-state').innerText(),/Google Sheets · checked/);
  await cal.locator('#source').selectOption('schedultary');await cell.locator('.blocked').waitFor();assert.equal(await cell.locator('.blocked').innerText(),'US PM conflict');
  console.log('Real workbook read in Chrome through the read-only feed, automatic recheck and separate mode verified.');

@@ -22,10 +22,13 @@ export function csvUrl(s,k){
  return 'https://docs.google.com/spreadsheets/d/'+s.id+'/gviz/tq?'+new URLSearchParams({tqx:'out:csv',gid:String(s.tabs[k]),range:'A1:E420',headers:'0'});
 }
 export function parseTab(text,k,s,ownerName){
- const rows=csv(text.replace(/^\uFEFF/,'')),year=s.start.slice(0,4),out={};
+ return parseRows(csv(text.replace(/^\uFEFF/,'')),k,s,ownerName);
+}
+export function parseRows(rows,k,s,ownerName){
+ const year=s.start.slice(0,4),out={};
  if(canon(rows[0]?.[3])!=='moonlighter')throw Error('Unexpected assignment column in '+k);
  const owners=new Set([ownerName,...(s.ownerAliases||[])].map(canon).filter(Boolean));let blankPay=0;
- for(const row of rows.slice(1)){
+ for(const [i,row] of rows.slice(1).entries()){
  const [weekday,month,day,owner,rawPay]=row;
  const m=monthNames.indexOf(canon(month).slice(0,3)),w=weekdayNames.indexOf(canon(weekday).slice(0,3));
  if(m<0||w<0||!/^\d{1,2}$/.test(canon(day)))continue;
@@ -40,7 +43,7 @@ export function parseTab(text,k,s,ownerName){
  const status=nonshift?'unavailable':owners.has(who)?'mine':who&&!/^(?:open|unassigned|available)$/.test(who)?'taken':'open';
  const id=k+'|'+d;
  if(out[id])throw Error('Duplicate dated row in '+k);
- out[id]={status,pay,source:'Google Sheets',round:null};
+ out[id]={status,pay,source:'Google Sheets',round:null,row:i+2,empty:!who};
  }
  const count=Object.keys(out).length;
  if(count<({day:30,neuro:80,us:120})[k]||blankPay===count)throw Error('Too few valid rows in '+k);

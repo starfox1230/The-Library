@@ -22,7 +22,7 @@ function draw(){const state=source==='sheets'?sheetState(s,feed):s,marks=ownersh
  const detail=$('detail');detail.replaceChildren(el('strong',pick?fmt(pick,{weekday:'long',month:'long',day:'numeric'}):'Select a date for shift details.'));
  if(pick){if(p.dateNotes?.[pick])detail.append(el('p',p.dateNotes[pick].label));for(const k of chosen){const v=calendarSlot(p,state,k,pick,marks),line=el('p','');line.append(el('i',names[k]+' · '+v.label+' '),document.createTextNode(v.detail+' '+v.evidence+(v.pay!=null?' · $'+v.pay.toLocaleString():'')));detail.append(line)}}
 }
-function status(){$('sync-state').textContent=source==='sheets'?sheetLabel(feed):'Schedultary · last visible draft observations'}
+function status(){$('turn-link').hidden=source!=='sheets';$('sync-state').textContent=source==='sheets'?sheetLabel(feed):'Schedultary · last visible draft observations'}
 function poll(force=false){if(!embedded&&source==='sheets'&&!document.hidden)chrome.runtime.sendMessage({type:'refresh-sheet',force}).catch(()=>{})}
 async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.json'))).json();const saved=await chrome.storage.local.get(['desk','board','sourceMode','sheetFeed']);const defaults={rank:p.rank,goals:p.goals,mark:{},seen:{},round:1,rule:'date',soccer:p.soccer};
  source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;

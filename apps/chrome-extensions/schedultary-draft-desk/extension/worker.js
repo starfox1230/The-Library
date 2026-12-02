@@ -1,5 +1,7 @@
 import {sheetConfig,csvUrl,parseTab,sheetFailure} from './sheet-feed.js';
 
+import {getFileToken,googleSheetClient,verifiedApply} from './turn-write.js';
+
 const cadence=12500;
 let sheetJob=null;
 async function refreshSheet(p,force){
@@ -17,7 +19,7 @@ async function refreshSheet(p,force){
  return parseTab(await r.text(),k,c,p.ownerName);
  }));
  const next=Object.assign({},...parts),previous=sheetFeed?.board||{};
- const same=Object.keys(next).length===Object.keys(previous).length&&Object.entries(next).every(([id,shift])=>previous[id]?.status===shift.status&&previous[id]?.pay===shift.pay);
+ const same=Object.keys(next).length===Object.keys(previous).length&&Object.entries(next).every(([id,shift])=>previous[id]?.status===shift.status&&previous[id]?.pay===shift.pay&&previous[id]?.row===shift.row&&previous[id]?.empty===shift.empty);
  const board=same?previous:Object.fromEntries(Object.entries(next).map(([id,v])=>[id,{...v,at:previous[id]?.status===v.status&&previous[id]?.pay===v.pay?previous[id].at:now}]));
  await chrome.storage.local.set({sheetFeed:{board,observedAt:Date.now(),checkedAt:Date.now(),changeAt:same?sheetFeed?.changeAt:now}});
  return true;
@@ -33,6 +35,7 @@ let serial=Promise.resolve();
 async function handle(m){
  const p=await plan;
  if(m.type==='refresh-sheet')return refreshSheet(p,m.force===true);
+ if(m.type==='check-claim-auth'||m.type==='apply-turn')return claimAction(p,m);
  if(m.type==='config')return {room:p.room,draftName:p.draftName,ownerName:p.ownerName,year:Object.keys(p.goals)[0].slice(0,4)};
  const r=m.report;if(r?.room!==p.room||!r.facts)return false;
  const {board={}}=await chrome.storage.local.get('board');let changed=false;
@@ -47,7 +50,26 @@ async function handle(m){
  }
  if(changed)await chrome.storage.local.set({board});return true;
 }
-chrome.runtime.onMessage.addListener((m,s,reply)=>{if(!['config','observed','refresh-sheet'].includes(m?.type))return;
+async function claimAction(p,m){
+ try{
+ const {sourceMode,desk,turnClaims={}}=await chrome.storage.local.get(['sourceMode','desk','turnClaims']);
+ if(sourceMode!=='sheets')throw Error('Switch to Google Sheets mode first.');
+ const c=sheetConfig(p);
+ const client=await googleSheetClient(p,await getFileToken(false));
+ if(m.type==='check-claim-auth'){await client.read();return {ok:true}}
+ const round=desk?.round??1;
+ if(!Number.isSafeInteger(round)||round<1||m.round!==round)throw Error('Your local turn changed. Review again.');
+ const tag=c.id+'|'+round;
+ if(turnClaims[tag])throw Error('An apply was already sent for this local turn. Check the sheet. Advance only when it is your next turn.');
+ const result=await verifiedApply(p,desk?.rule||'date',m.picks,client,async(phase,selected)=>{
+ await chrome.storage.local.set({turnClaims:{...turnClaims,[tag]:{phase,ids:selected.map(x=>x.id),at:Date.now()}}});
+ });
+ if(result.ok)await refreshSheet(p,true);
+ return result;
+ }catch(e){return {ok:false,message:e.message||'Could not prepare the Google Sheets write.'}}
+}
+chrome.runtime.onMessage.addListener((m,s,reply)=>{if(!['config','observed','refresh-sheet','apply-turn','check-claim-auth'].includes(m?.type))return;
+ if(['apply-turn','check-claim-auth'].includes(m.type)&&s.url!==chrome.runtime.getURL('turn.html'))return;
  if(m.type==='refresh-sheet'&&!s.url?.startsWith(chrome.runtime.getURL('')))return;
  if(m.type==='observed'&&!s.tab&&!s.url?.startsWith(chrome.runtime.getURL('')))return;
  const run=serial.then(()=>handle(m));serial=run.catch(()=>{});run.then(reply,()=>reply(null));return true});
