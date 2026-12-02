@@ -29,14 +29,14 @@ export function pressure(p,s){
  level:!gap?'Covered':short?'Needs backups':cushion<500?'No spare pick':cushion<1000?'Thin':'Room to spare'};
  }return out;
 }
-export function monthly(p,s){const v={};for(const [id,entry] of Object.entries(ownership(s))){if(entry.status!=='mine')continue;const [k,d]=id.split('|');v[d.slice(0,7)]=(v[d.slice(0,7)]||0)+(p.slots[k]?.[d]||0)}return v}
+export function monthly(p,s){const v={};for(const [id,entry] of Object.entries(ownership(s))){if(entry.status!=='mine')continue;const [k,d]=id.split('|');v[d.slice(0,7)]=(v[d.slice(0,7)]||0)+(entry.pay??p.slots[k]?.[d]??0)}return v}
 export function recommend(p,s,k,now=Date.now()){
  const risk=pressure(p,s),marks=ownership(s),sum=monthly(p,s), mine=Object.keys(marks).filter(id=>marks[id].status==='mine'),turn=mine.filter(id=>marks[id].round===s.round);
  if(turn.filter(id=>id.startsWith(k+'|')).length>=2)return [];
  const h=d=>p.holidays.includes(d),holidays=turn.map(id=>id.split('|')[1]).filter(h),rr=s.rank[k],earliest=Object.keys(s.goals).sort().find(m=>(sum[m]||0)<s.goals[m]*.7);
  const alternates=Object.keys(p.slots[k]).filter(d=>!rr.includes(d)&&risk[d.slice(0,7)]?.short>0);
  return [...rr,...alternates].map((d,i)=>{const id=key(k,d),mon=d.slice(0,7),w=new Date(d+'T12:00Z').getUTCDay(),gap=s.goals[mon]-(sum[mon]||0),obs=s.board?.[id]?{v:s.board[id].status,at:s.board[id].at}:s.seen[id],r=[];
- if(!p.slots[k][d]||marks[id]||obs?.v==='unavailable'||turn.some(other=>other===id)||mine.some(x=>x.endsWith('|'+d)&&k!=='day'&&!x.startsWith('day|')))return null;
+ if(!p.slots[k][d]||marks[id]||obs?.v==='unavailable'||s.sheetMode&&obs?.v!=='open'||turn.some(other=>other===id)||mine.some(x=>x.endsWith('|'+d)&&k!=='day'&&!x.startsWith('day|')))return null;
  const double=mine.some(x=>x.endsWith('|'+d));if(double&&!h(d))return null;
  if(h(d)&&holidays.length&&(s.rule==='shift'||s.rule==='date'&&!holidays.includes(d)||s.rule==='day'&&k==='day'&&turn.some(x=>x.startsWith('day|')&&h(x.split('|')[1]))))return null;
  let score=35-Math.min(i,30)*1.6; if(i>=rr.length){score-=95;r.push('unranked backup · preferred pay falls short')}function add(n,t){score+=n;r.push(t)}

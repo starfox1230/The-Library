@@ -22,7 +22,7 @@ await mock.locator('li').evaluate((n,stamp)=>n.textContent='Example Resident pic
 await stored('taken');await page.waitForFunction(()=>document.querySelector('#best').innerText.includes('US PM · 0/2'));
 assert.equal(await page.locator('#supply .supply').count(),Object.keys(p.goals).length);
 await mock.evaluate(({stamp})=>{document.querySelector('li').remove();const b=document.createElement('button');b.setAttribute('aria-label','US PM, '+stamp+', Open.');document.body.append(b)},{stamp});
-await stored('open');console.log('Passed: MV3 load, manual undo, calendar updates, live-room ownership, pay/turn ledger updates, reopening and month display.');
+await stored('open');await mock.close();console.log('Passed: MV3 load, manual undo, calendar updates, live-room ownership, pay/turn ledger updates, reopening and month display.');
 const cal=await ctx.newPage();await cal.goto('chrome-extension://'+id+'/calendar.html');await cal.locator('.day').first().waitFor();
 assert.equal(await cal.locator('#type').inputValue(),'all');assert.equal(await cal.locator('.day').first().locator('[data-kind]').count(),3);
 await cal.locator('#month').selectOption(d.slice(0,7));await cal.locator('#type').selectOption('neuro');
@@ -31,4 +31,14 @@ await sw.evaluate(async(k)=>{const {board={}}=await chrome.storage.local.get('bo
 await cell.locator('.blocked').waitFor();assert.equal(await cell.locator('.blocked').innerText(),'US PM conflict');
 await cal.setViewportSize({width:335,height:600});assert(await cal.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 console.log('Full-size calendar, category filter, navigation, detail, live PM conflict and narrow layout passed.');
+if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
+ await cal.locator('#source').selectOption('sheets');
+ await cal.waitForFunction(()=>/checked|read failed/.test(document.querySelector('#sync-state').textContent),null,{timeout:24000});
+ const {sheetFeed:f,board:other}=await sw.evaluate(()=>chrome.storage.local.get(['sheetFeed','board']));
+ assert.ok(!f.problem,'Google Sheets read failed in Chrome');assert.ok(Object.keys(f.board).length>350);
+ assert.equal(other[k]?.status,'mine');assert.match(await cal.locator('#sync-state').innerText(),/Google Sheets · checked/);
+ const initialStatus=await cal.locator('#sync-state').innerText();await cal.waitForFunction(first=>document.querySelector('#sync-state').textContent!==first,initialStatus,{timeout:25000});assert.match(await cal.locator('#sync-state').innerText(),/Google Sheets · checked/);
+ await cal.locator('#source').selectOption('schedultary');await cell.locator('.blocked').waitFor();assert.equal(await cell.locator('.blocked').innerText(),'US PM conflict');
+ console.log('Real workbook read in Chrome through the read-only feed, automatic recheck and separate mode verified.');
+}
 }finally{await ctx.close()}})().catch(e=>{console.error(e);process.exitCode=1});
