@@ -1,5 +1,6 @@
 import {kinds,names} from './engine.js';
 import {assigneeCell,sheetConfig} from './sheet-feed.js';
+import {copyAssignee} from './cell-clipboard.js';
 
 export const guideStorageKey='manualPickGuide';
 const formatDate=iso=>new Date(iso+'T12:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
@@ -28,7 +29,7 @@ export function nextGuideIndex(q,action){
 
 export function bindGuide(root,plan){
  if(!root||!plan.googleSheet)return;
- const info=root.querySelector('.guide-info'),note=root.querySelector('.guide-note'),actions=root.querySelector('.guide-actions');
+ const info=root.querySelector('.guide-info'),note=root.querySelector('.guide-note'),actions=root.querySelector('.guide-actions'),name=plan.googleSheet.claimName||plan.ownerName;
  let queue,mode,busy=false;
  const btn=(text,action)=>{const b=document.createElement('button');b.textContent=text;b.type='button';b.onclick=action;actions.append(b);return b;};
  function render(){
@@ -38,12 +39,23 @@ export function bindGuide(root,plan){
  const item=queue.picks[queue.index],count=queue.picks.length;
  if(item){const {tab,cell}=guideTarget(plan,item);info.textContent=(queue.index+1)+' / '+count+' · '+formatDate(item.date)+' · '+names[item.kind]+' · '+tab+'!'+cell;}
  else info.textContent='End of list · check your edits in the workbook.';
- const move=action=>async()=>{if(busy)return;busy=true;note.textContent='';render();try{const r=await chrome.runtime.sendMessage({type:'guide-move',action});if(!r?.ok)throw Error(r?.message||'Could not open that cell.');}catch(e){note.textContent=e.message;}finally{busy=false;render();}};
+ const move=action=>async()=>{
+ if(busy)return;
+ busy=true;note.textContent='';
+ try{
+ const opensCell=nextGuideIndex(queue,action)<queue.picks.length;
+ const copying=opensCell?copyAssignee(name):null;
+ render();
+ const copied=await copying;
+ const r=await chrome.runtime.sendMessage({type:'guide-move',action});
+ if(!r?.ok)throw Error(r?.message||'Could not open that cell.');
+ if(opensCell)note.textContent=copied?'Copied '+name+' to the clipboard.':'Clipboard unavailable. Enter '+name+' yourself.';
+ }catch(e){note.textContent=e.message;}finally{busy=false;render();}
+ };
  if(queue.index>0)btn('Previous pick',move('back')).disabled=busy;
  if(item){
  btn('Reopen cell',move('reopen')).disabled=busy;
  const next=btn(queue.index+1<count?'Next pick →':'Finish guide',move('next'));next.className='mine';next.disabled=busy;
- btn('Copy '+(plan.googleSheet.claimName||'assignee'),()=>navigator.clipboard.writeText(plan.googleSheet.claimName||plan.ownerName).then(()=>note.textContent='Name copied.',()=>note.textContent='Type '+(plan.googleSheet.claimName||plan.ownerName)+' into the cell.'));
  }}
  chrome.storage.local.get([guideStorageKey,'sourceMode']).then(v=>{queue=v[guideStorageKey];mode=v.sourceMode;render();});
  chrome.storage.onChanged.addListener((c,a)=>{if(a!=='local'||!c[guideStorageKey]&&!c.sourceMode)return;if(c[guideStorageKey])queue=c[guideStorageKey].newValue;if(c.sourceMode)mode=c.sourceMode.newValue;render();});

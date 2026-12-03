@@ -77,12 +77,24 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  const first=await turn.locator('#picks a').nth(0).getAttribute('href'),second=await turn.locator('#picks a').nth(1).getAttribute('href');
  const workbookOrigin='https://docs.google.com/spreadsheets/d/'+p.googleSheet.id+'/edit';
  await ctx.route(workbookOrigin+'*',route=>route.fulfill({contentType:'text/html',body:'<title>Manual guide test</title><p>Read-only navigation fixture</p>'}));
+ const probe=await ctx.newPage();await probe.setContent('<textarea id="clip-probe"></textarea>');
+ const pasteName=async()=>{
+ await probe.bringToFront();
+ const field=probe.locator('#clip-probe');await field.fill('');await field.press('Control+v');
+ assert(await field.inputValue()===(p.googleSheet.claimName||p.ownerName),'The cell jump copied the configured assignee');
+ await field.fill('clipboard smoke sentinel');await field.selectText();await field.press('Control+c');
+ };
+ await turn.bringToFront();
  const opened=ctx.waitForEvent('page');
  await turn.getByRole('button',{name:'Open first pick →'}).click();
  const workbook=await opened;await workbook.waitForURL(first);
+ await pasteName();
  const guide=page.locator('#manual-guide');await guide.waitFor({state:'visible'});
+ await page.bringToFront();
  await guide.getByRole('button',{name:'Next pick →'}).click();await workbook.waitForURL(second);
+ await pasteName();
  assert.match(await guide.locator('.guide-info').innerText(),/^2 \/ /);
+ await page.bringToFront();
  await guide.getByRole('button',{name:'Previous pick'}).click();await workbook.waitForURL(first);
  await page.setViewportSize({width:335,height:740});
  const tabsBefore=ctx.pages().length;
@@ -94,8 +106,12 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  assert.equal(await frame.locator('#write-setup').isVisible(),false);
  assert(await frame.locator('main').evaluate(el=>el.scrollWidth<=innerWidth));
  assert.equal(ctx.pages().length,tabsBefore,'Review opens inside the sidebar');
+ assert.equal(await frame.getByRole('button',{name:/Copy assignee/}).count(),0);
+ assert.equal(await guide.getByRole('button',{name:/^Copy/}).count(),0);
  const inlineFirst=await inlineLinks.nth(0).getAttribute('href'),inlineSecond=await inlineLinks.nth(1).getAttribute('href');
  await inlineLinks.nth(1).click();await workbook.waitForURL(inlineSecond);
+ await pasteName();
+ await page.bringToFront();
  await page.waitForFunction(()=>document.querySelector('#manual-guide .guide-info').textContent.startsWith('2 / '));
  await guide.getByRole('button',{name:'Previous pick'}).click();await workbook.waitForURL(inlineFirst);
  await guide.getByRole('button',{name:'Next pick →'}).click();await workbook.waitForURL(inlineSecond);
@@ -129,10 +145,12 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  const queueBefore=await sw.evaluate(()=>chrome.storage.local.get('manualPickGuide'));
  for(const kind of ['us','neuro']){
  const link=jumpCell.locator('.shift-link[data-kind="'+kind+'"]'),expected=workbookOrigin+'#gid='+p.googleSheet.tabs[kind]+'&range=D'+f.board[kind+'|'+jumpDate].row;
+ await cal.bringToFront();
  assert.equal(await link.getAttribute('href'),expected);
  await link.hover();assert.equal(await link.evaluate(n=>getComputedStyle(n).outlineStyle),'solid');
  if(kind==='neuro')await link.press('Enter');else await link.click();
  await activeBook.waitForURL(expected);
+ await pasteName();
  assert.equal(await cal.locator('#detail').innerText(),detail,'Opening a shift leaves the date details in place');
  }
  assert.deepEqual(await sw.evaluate(()=>chrome.storage.local.get('manualPickGuide')),queueBefore);
@@ -141,10 +159,13 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await compact.locator('#type').selectOption('all');
  const compactShift=compact.locator('[data-date="'+jumpDate+'"] .shift-link[data-kind="us"]');
  const compactTarget=await compactShift.getAttribute('href');
+ await page.bringToFront();
  await compactShift.click();await activeBook.waitForURL(compactTarget);
+ await pasteName();
  assert.equal(ctx.pages().length,activeCount,'Both calendar views reuse the workbook tab');
  await activeBook.close();
- console.log('Sidebar review and calendar cell navigation passed: hover, keyboard, distinct tabs/ranges, active workbook reuse, and unchanged queue.');
+ await probe.close();
+ console.log('Sidebar review and calendar cell navigation passed: automatic clipboard copy, hover, keyboard, exact ranges, tab reuse, and unchanged queue.');
  await turn.close();await cal.bringToFront();
  const initialStatus=await cal.locator('#sync-state').innerText();await cal.waitForFunction(first=>document.querySelector('#sync-state').textContent!==first,initialStatus,{timeout:25000});assert.match(await cal.locator('#sync-state').innerText(),/Google Sheets · checked/);
  await cal.locator('#source').selectOption('schedultary');

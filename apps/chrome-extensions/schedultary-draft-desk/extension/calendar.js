@@ -1,6 +1,7 @@
 import {key,kinds,names,ownership,monthlyAssignments} from './engine.js';
 import {calendarSlot} from './fit.js';
 import {sheetConfig,sheetState,sheetLabel,sheetShiftTarget} from './sheet-feed.js';
+import {bindCellLink,copyAssignee} from './cell-clipboard.js';
 const $=id=>document.getElementById(id), el=(t,v,c)=>{const n=document.createElement(t);n.textContent=v;if(c)n.className=c;return n};
 const dt=d=>new Date(d+'T12:00Z'),fmt=(d,options)=>dt(d).toLocaleDateString('en-US',{...options,timeZone:'UTC'});
 const monthName=m=>fmt(m+'-01',{month:'long',year:'numeric'});
@@ -17,14 +18,16 @@ function shiftChip(kind,date,label,tone,stateLabel,detail,board){
  chip.href=target.url;chip.target='_blank';chip.rel='noopener';
  chip.title='Open '+target.cell+' in Google Sheets · '+detail;
  chip.setAttribute('aria-label','Open '+countName[kind]+' for '+fmt(date,{month:'long',day:'numeric'})+' in Google Sheets · '+stateLabel);
- chip.onclick=async e=>{
- if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
- e.preventDefault();$('jump-status').textContent='';
+ const name=config.claimName||p.ownerName;
+ bindCellLink(chip,name,async()=>{
+ $('jump-status').textContent='';
+ const copied=await copyAssignee(name);
  try{
  const r=await chrome.runtime.sendMessage({type:'calendar-jump',kind,date,reuseActiveTab:embedded});
  if(!r?.ok)throw Error(r?.message||'Could not open the spreadsheet cell.');
+ $('jump-status').textContent=copied?'Copied '+name+' to the clipboard.':'Cell opened, but the clipboard was unavailable.';
  }catch(e){$('jump-status').textContent=e.message;}
- };
+ });
  }
  return chip;
 }
