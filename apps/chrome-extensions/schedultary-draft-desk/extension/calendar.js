@@ -5,33 +5,58 @@ import {bindSheetStatus} from './sheet-status.js';
 import {bindPickReview} from './pick-review.js';
 import {bindGuide} from './manual-guide.js';
 import {bindCellLink,copyAssignee} from './cell-clipboard.js';
+import {bindRoundPanel,roundPanelKey} from './round-panel.js';
 const $=id=>document.getElementById(id), el=(t,v,c)=>{const n=document.createElement(t);n.textContent=v;if(c)n.className=c;return n};
 const dt=d=>new Date(d+'T12:00Z'),fmt=(d,options)=>dt(d).toLocaleDateString('en-US',{...options,timeZone:'UTC'});
 const monthName=m=>fmt(m+'-01',{month:'long',year:'numeric'});
 const payFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2});
-let p,s,month,type,pick,months,config,source='schedultary',feed;const embedded=window.parent!==window;
+let p,s,month,type,pick,months,config,source='schedultary',feed,planStorage;const embedded=window.parent!==window;
 const sheetsStatus=bindSheetStatus($('sheet-status'));
 const pickReview=embedded?null:bindPickReview({container:$('turn-link'),toggle:$('review-toggle'),frame:$('turn-frame')});
+const planner=embedded?null:bindRoundPanel({panel:$('round-planner'),workbench:$('workbench'),toggle:$('plan-toggle'),showDate,openSource,changeRound});
+const calendarState=()=>{const prefs={...s,rule:holidayRuleFor(s)};return source==='sheets'?{...sheetState(prefs,feed),sheetProblem:!!feed?.problem}:prefs};
+async function openSource(kind,date){
+ const sheets=source==='sheets';
+ if(sheets&&!sheetShiftTarget(config,kind,date,feed?.board?.[key(kind,date)]))throw Error('No verified Sheets cell for that shift.');
+ const name=sheets&&(config.claimName||p.ownerName),copied=name&&await copyAssignee(name);
+ const r=await chrome.runtime.sendMessage({type:sheets?'sheet-jump':'sched-jump',kind,date});
+ if(!r?.ok)throw Error(r?.message||'Could not open the shift.');
+ return sheets?(copied?'Copied '+name+' to the clipboard.':'Cell opened, but the clipboard was unavailable.'):'Shift highlighted in Schedultary. No pick made.';
+}
+function showDate(date,kind){
+ if(month!=='all')month=date.slice(0,7);
+ if(!months.includes(date.slice(0,7)))return;
+ if(kind&&type!=='all'&&type!==kind)type=kind;
+ pick=date;draw();
+ const target=$('calendar').querySelector('[data-date="'+date+'"] .day-select');
+ target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true});
+}
+async function changeRound(delta){
+ const {desk}=await chrome.storage.local.get('desk');
+ const {board,...defaults}=s,next=Math.max(1,(desk?.round||s.round||1)+delta);
+ await chrome.storage.local.set({desk:{...defaults,...desk,round:next}});
+}
 function shiftChip(kind,date,label,tone,stateLabel,detail,board){
  const target=source==='sheets'?sheetShiftTarget(config,kind,date,board?.[key(kind,date)]):null;
- const chip=el(target?'a':'span',label,tone+(target?' shift-link':''));
+ const sched=source==='schedultary',isLink=target||sched;
+ const chip=el(isLink?'a':'span',label,tone+(isLink?' shift-link':''));
  chip.dataset.kind=kind;chip.title=detail;
  if(target){
  chip.href=target.url;chip.target='_blank';chip.rel='noopener';
  chip.title='Open '+target.cell+' in Google Sheets · '+detail;
  chip.setAttribute('aria-label','Open '+names[kind]+' for '+fmt(date,{month:'long',day:'numeric'})+' in Google Sheets · '+stateLabel);
  const name=config.claimName||p.ownerName;
- bindCellLink(chip,name,async()=>{
- $('jump-status').textContent='';
- const copied=await copyAssignee(name);
- try{
- const r=await chrome.runtime.sendMessage({type:'sheet-jump',kind,date});
- if(!r?.ok)throw Error(r?.message||'Could not open the spreadsheet cell.');
- $('jump-status').textContent=copied?'Copied '+name+' to the clipboard.':'Cell opened, but the clipboard was unavailable.';
- }catch(e){$('jump-status').textContent=e.message;}
- });
+ bindCellLink(chip,name,()=>jump(kind,date));
+ }else if(sched){
+ chip.href='https://schedultary.com/drafts';chip.target='_blank';chip.rel='noopener';
+ chip.setAttribute('aria-label','Show '+names[kind]+' for '+fmt(date,{month:'long',day:'numeric'})+' in Schedultary · '+stateLabel);
+ chip.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();jump(kind,date)};
  }
  return chip;
+}
+async function jump(kind,date){
+ $('jump-status').textContent='';
+ try{$('jump-status').textContent=await openSource(kind,date)}catch(e){$('jump-status').textContent=e.message}
 }
 function monthGrid(m,state,marks,chosen,total){
  const monthDate=dt(m+'-01'),start=monthDate.getUTCDay(),len=new Date(Date.UTC(monthDate.getUTCFullYear(),monthDate.getUTCMonth()+1,0)).getUTCDate();
@@ -75,16 +100,21 @@ function drawDetail(detail,state,marks,chosen){
  if(pick){
  const block=dateBlock(p,pick);if(block)detail.append(el('p',block+' · no moonlighting recommended.','date-restriction'));
  if(p.dateNotes?.[pick])detail.append(el('p',p.dateNotes[pick].label));
- for(const k of chosen){const v=calendarSlot(p,state,k,pick,marks);if(v.tone==='absent')continue;const line=el('p','');line.append(el('i',names[k]+' · '+v.label));line.append(document.createTextNode(' '+v.detail));if(!v.conflict)line.append(document.createTextNode(' '+v.evidence+(v.pay!=null?' · $'+v.pay.toLocaleString():'')));detail.append(line)}
+ for(const k of chosen){const v=calendarSlot(p,state,k,pick,marks);if(v.tone==='absent')continue;const line=el('p','');line.append(el('i',names[k]+' · '+v.label));line.append(document.createTextNode(' '+v.detail));if(!v.conflict)line.append(document.createTextNode(' '+v.evidence+(v.pay!=null?' · $'+v.pay.toLocaleString():'')));
+ if(planner&&!block&&v.tone!=='blocked'&&v.label!=='Yours'&&p.slots[k]?.[pick]){
+ const button=el('button','Add to round…','plan-add');button.type='button';button.setAttribute('aria-label','Add '+names[k]+' to round');button.onclick=()=>planner.pin(k,pick);line.append(button);
+ }
+ detail.append(line)}
  }
 }
 function draw(){
- const prefs={...s,rule:holidayRuleFor(s)},state=source==='sheets'?sheetState(prefs,feed):prefs,marks=ownership(state),chosen=type==='all'?kinds:[type],all=month==='all';
+ const state=calendarState(),marks=ownership(state),chosen=type==='all'?kinds:[type],all=month==='all';
  $('source').value=source;status();$('prev').disabled=all||month===months[0];$('next').disabled=all||month===months.at(-1);$('month').value=month;$('type').value=type;
  const detail=$('detail'),y=window.scrollY,active=document.activeElement,focused=active?.closest('.day')?.dataset.date,focusedKind=active?.dataset.kind;
  const totals=monthlyAssignments(p,state,marks);
  $('calendar').replaceChildren(...(all?months:[month]).map(m=>monthGrid(m,state,marks,chosen,totals[m])));
  drawDetail(detail,state,marks,chosen);
+ planner?.update(p,state,source,planStorage);
  if(focused){
  const day=$('calendar').querySelector('[data-date="'+focused+'"]');
  (day?.querySelector('.shift-link[data-kind="'+focusedKind+'"]')||day?.querySelector('.day-select'))?.focus({preventScroll:true});
@@ -96,19 +126,27 @@ function status(){
  $('shift-help').hidden=source!=='sheets';sheetsStatus.render(feed,!embedded&&source==='sheets');
 }
 function poll(force=false){if(!embedded&&source==='sheets'&&!document.hidden)chrome.runtime.sendMessage({type:'refresh-sheet',force}).catch(()=>{})}
-async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.json'))).json();const saved=await chrome.storage.local.get(['desk','board','sourceMode','sheetFeed']);const defaults={rank:p.rank,goals:p.goals,mark:{},seen:{},round:1,soccer:p.soccer};
+async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.json'))).json();const saved=await chrome.storage.local.get(['desk','board','sourceMode','sheetFeed',roundPanelKey]);const defaults={rank:p.rank,goals:p.goals,mark:{},seen:{},round:1,soccer:p.soccer};
  if(embedded){
  $('review-toggle').removeAttribute('aria-controls');$('review-toggle').removeAttribute('aria-expanded');
  $('review-toggle').onclick=()=>window.parent.postMessage({kind:'show-pick-review'},location.origin);
- }else bindGuide($('manual-guide'),p);
+ }else{bindGuide($('manual-guide'),p);$('plan-toggle').hidden=false}
  try{config=sheetConfig(p)}catch{} // An unconfigured workbook must not affect Schedultary mode.
- source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;
+ source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;planStorage=saved[roundPanelKey];
  s={...defaults,...saved.desk,board:saved.board||{}};months=Object.keys(s.goals).sort();month='all';type='all';
  $('month').add(new Option('All months','all'));for(const m of months)$('month').add(new Option(monthName(m),m));
  for(const k of kinds)$('type').add(new Option(names[k],k));
  const move=m=>{month=m;pick=null;draw();window.scrollTo(0,0)};$('prev').onclick=()=>move(months[months.indexOf(month)-1]);$('next').onclick=()=>move(months[months.indexOf(month)+1]);$('month').onchange=e=>move(e.target.value);$('type').onchange=e=>{type=e.target.value;draw()};
  $('source').onchange=e=>chrome.storage.local.set({sourceMode:e.target.value});
- chrome.storage.onChanged.addListener((c,a)=>{if(a!=='local')return;if(c.desk||c.board)s={...s,...(c.desk?.newValue||{}),board:c.board?c.board.newValue||{}:s.board};const prev=feed;if(c.sheetFeed)feed=c.sheetFeed.newValue;if(c.sourceMode){source=c.sourceMode.newValue||'schedultary';$('jump-status').textContent='';poll(true)}if(c.desk||c.sourceMode||c.board&&source!=='sheets'||c.sheetFeed&&source==='sheets'&&feed?.changeAt!==prev?.changeAt)draw();else if(c.sheetFeed)status()});
+ chrome.storage.onChanged.addListener((c,a)=>{if(a!=='local')return;
+ if(c.desk||c.board)s={...s,...(c.desk?.newValue||{}),board:c.board?c.board.newValue||{}:s.board};
+ if(c[roundPanelKey])planStorage=c[roundPanelKey].newValue;
+ const prev=feed;if(c.sheetFeed)feed=c.sheetFeed.newValue;
+ if(c.sourceMode){source=c.sourceMode.newValue||'schedultary';$('jump-status').textContent='';poll(true)}
+ if(c.desk||c.sourceMode||c.board&&source!=='sheets'||c.sheetFeed&&source==='sheets'&&feed?.changeAt!==prev?.changeAt)draw();
+ else if(c[roundPanelKey])planner?.update(p,calendarState(),source,planStorage);
+ else if(c.sheetFeed){status();if(source==='sheets'&&!!prev?.problem!==!!feed?.problem)planner?.update(p,calendarState(),source,planStorage)}
+ });
  draw();if(!embedded){poll();setInterval(()=>poll(),sheetPollTickMs);document.addEventListener('visibilitychange',()=>poll())}
 }
 start().catch(()=>{$('detail').textContent='Could not load your local draft plan.'});

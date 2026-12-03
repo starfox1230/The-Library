@@ -14,10 +14,13 @@ function who(text,owner,feed=false){
  if(/\b(?:taken by|assigned to|picked by|drafted by)\s+\p{L}/iu.test(text)||feed&&/\b(picked|drafted|selected)\b/i.test(text))return 'taken';
  return null;
 }
-function scan(config={}){
+function matchingDraft(config){
  const heading=document.querySelector('[id^="plan-round-"]')?.id,chosen=[...document.querySelectorAll('select')].some(n=>n.selectedOptions[0]?.textContent.trim()===config.draftName);
- if(heading?config.room&&heading!==config.room:!chosen)return {info:'No matching draft in view.'};
- const room=heading||config.room,year=config.year||(/round-r4-six-month-20261121$/.test(room)?'2027':null);
+ return heading?(heading===config.room?heading:null):chosen?config.room:null;
+}
+function scan(config={}){
+ const room=matchingDraft(config);if(!room)return {info:'No matching draft in view.'};
+ const year=config.year||(/round-r4-six-month-20261121$/.test(room)?'2027':null);
  if(!year)return {info:'Draft year not configured.'};
  const seen={},facts={},visible=n=>n.getClientRects().length&&!n.closest('[hidden],[aria-hidden="true"]');
  const put=(id,status,source,text)=>{facts[id]={status,source,round:Number(text.match(/\bround\s*#?\s*(\d+)\b/i)?.[1])||null}};
@@ -45,9 +48,41 @@ function scan(config={}){
  }
  const confirmed=document.body.innerText.match(/Confirmed Picks\s+(\d+) Shifts?\b/i);return {room,seen,facts,confirmed:confirmed?Number(confirmed[1]):null,info:Object.keys(facts).length+' dated shift labels / picks'};
 }
+const schedVisible=n=>!!n?.getClientRects().length&&!n.closest('[hidden],[aria-hidden="true"]');
+const waitFor=async get=>{
+ for(let i=0;i<18;i++){const n=get();if(n)return n;await new Promise(resolve=>setTimeout(resolve,45))}
+ return null;
+};
+async function showDatedShift(config,{kind,date}){
+ if(!matchingDraft(config))return {ok:false,message:'Open the matching Schedultary draft first.'};
+ const type={day:/^US (?:Weekend|Day|AM)/i,neuro:/^(?:Neuro (?:Evening|PM)|N PM)/i,us:/^US PM/i}[kind];
+ if(!type||!/^[0-9]{4}-\d\d-\d\d$/.test(date)||date.slice(0,4)!==config.year)return {ok:false,message:'That shift is outside the draft.'};
+ const dateControl=()=>[...document.querySelectorAll('button[aria-label],[role=checkbox][aria-label]')].find(n=>{
+ const label=n.getAttribute('aria-label');
+ return schedVisible(n)&&type.test(label)&&slotId(label,config.year)===kind+'|'+date;
+ });
+ let target=dateControl();
+ if(!target){
+ const preferences=[...document.querySelectorAll('nav[aria-label="Draft Sections"] button')].find(n=>n.textContent.trim()==='Preferred Shifts'&&schedVisible(n));
+ // These controls only switch views. Never click a date or a draft/claim button.
+ if(preferences&&preferences.getAttribute('aria-pressed')!=='true')preferences.click();
+ const typeTab=await waitFor(()=>[...document.querySelectorAll('[role=tablist][aria-label="Shift Type"] button[role=tab]')].find(n=>schedVisible(n)&&type.test(n.textContent.trim())));
+ if(typeTab&&typeTab.getAttribute('aria-selected')!=='true')typeTab.click();
+ target=await waitFor(dateControl);
+ }
+ if(!target||!matchingDraft(config))return {ok:false,message:'Could not locate that dated shift on Schedultary’s visible board.'};
+ target.scrollIntoView({block:'center',inline:'nearest'});target.focus({preventScroll:true});
+ document.querySelector('[data-draft-desk-focused]')?.removeAttribute('data-draft-desk-focused');
+ target.setAttribute('data-draft-desk-focused','');
+ return {ok:true};
+}
 if(typeof chrome!=='undefined'&&chrome.runtime?.onMessage){
- let config,last='',timer;const report=async()=>{if(!config||document.hidden)return;const r=scan(config),sig=JSON.stringify(r);if(sig!==last){await chrome.runtime.sendMessage({type:'observed',report:r});last=sig}};
- chrome.runtime.onMessage.addListener((m,s,reply)=>{if(m?.type==='scan')reply(scan(m.config||config||{}))});
+ let config,last='',timer;const report=async()=>{if(!config)return;const r=scan(config),sig=JSON.stringify(r);if(sig!==last){await chrome.runtime.sendMessage({type:'observed',report:r});last=sig}};
+ chrome.runtime.onMessage.addListener((m,s,reply)=>{
+ if(m?.type==='scan')reply(scan(m.config||config||{}));
+ if(m?.type==='sched-find')reply(!!matchingDraft(m.config||config||{}));
+ if(m?.type==='sched-show'){showDatedShift(m.config||config||{},m).then(reply,()=>reply({ok:false,message:'Could not locate the shift.'}));return true}
+ });
  chrome.runtime.sendMessage({type:'config'}).then(c=>{config=c;if(!c)return;const queue=()=>{if(!timer)timer=setTimeout(()=>{timer=null;report().catch(()=>{})},160)};
  new MutationObserver(queue).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','hidden','aria-hidden','aria-describedby','class']});
  document.addEventListener('visibilitychange',queue);document.addEventListener('change',queue);queue()}).catch(()=>{});

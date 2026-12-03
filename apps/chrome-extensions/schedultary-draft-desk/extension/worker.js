@@ -1,5 +1,5 @@
 import {sheetConfig,csvUrl,parseTab,sheetFailure,sheetShiftTarget,sheetCheckDelay,sheetRetryAt,sheetEditorTarget} from './sheet-feed.js';
-import {holidayRuleFor,names} from './engine.js';
+import {holidayRuleFor,names,kinds} from './engine.js';
 
 import {getFileToken,googleSheetClient,verifiedApply} from './turn-write.js';
 
@@ -43,6 +43,7 @@ async function handle(m){
  if(m.type==='check-claim-auth'||m.type==='apply-turn')return claimAction(p,m);
  if(m.type==='guide-start'||m.type==='guide-move')return guideAction(p,m);
  if(m.type==='sheet-jump')return sheetJump(p,m);
+ if(m.type==='sched-jump')return schedJump(p,m);
  if(m.type==='config')return {room:p.room,draftName:p.draftName,ownerName:p.ownerName,year:Object.keys(p.goals)[0].slice(0,4)};
  const r=m.report;if(r?.room!==p.room||!r.facts)return false;
  const {board={}}=await chrome.storage.local.get('board');let changed=false;
@@ -112,6 +113,23 @@ async function sheetJump(p,m){
  return {ok:true};
  }catch(e){return {ok:false,message:e.message||'Could not open the spreadsheet cell.'};}
 }
+async function schedJump(p,m){
+ try{
+ const {sourceMode}=await chrome.storage.local.get('sourceMode'),year=Object.keys(p.goals)[0].slice(0,4);
+ if(sourceMode==='sheets'||!kinds.includes(m.kind)||!/^\d{4}-\d\d-\d\d$/.test(m.date)||m.date.slice(0,4)!==year)throw Error('Select a shift in Schedultary mode.');
+ const config={room:p.room,draftName:p.draftName,year};
+ const [local,all]=await Promise.all([chrome.tabs.query({currentWindow:true}),chrome.tabs.query({})]);
+ const tabs=[...new Map([...local.filter(t=>t.active),...local,...all].map(t=>[t.id,t])).values()];
+ const send=(t,args)=>chrome.tabs.sendMessage(t.id,{config,...args},{frameId:0}).catch(()=>null);
+ const matches=await Promise.all(tabs.map(t=>send(t,{type:'sched-find'})));
+ let tab=tabs[matches.indexOf(true)];
+ if(!tab)throw Error('Open the matching Schedultary draft tab, then try again.');
+ await chrome.tabs.update(tab.id,{active:true});
+ if(!local.some(t=>t.id===tab.id))await chrome.windows.update(tab.windowId,{focused:true});
+ const result=await send(tab,{type:'sched-show',date:m.date,kind:m.kind});
+ return result||{ok:false,message:'Refresh the Schedultary tab and try again.'};
+ }catch(e){return {ok:false,message:e.message||'Could not open Schedultary.'}}
+}
 async function guideAction(p,m){
  try{
  const {sourceMode,manualPickGuide:old,sheetFeed}=await chrome.storage.local.get(['sourceMode',guideStorageKey,'sheetFeed']);
@@ -129,7 +147,8 @@ async function guideAction(p,m){
  return {ok:true,done:index===picks.length};
  }catch(e){return {ok:false,message:e.message||'Could not open the spreadsheet cell.'};}
 }
-chrome.runtime.onMessage.addListener((m,s,reply)=>{if(!['config','observed','refresh-sheet','apply-turn','check-claim-auth','guide-start','guide-move','sheet-jump'].includes(m?.type))return;
+chrome.runtime.onMessage.addListener((m,s,reply)=>{if(!['config','observed','refresh-sheet','apply-turn','check-claim-auth','guide-start','guide-move','sheet-jump','sched-jump'].includes(m?.type))return;
+ if(m.type==='sched-jump'&&s.url!==chrome.runtime.getURL('calendar.html'))return;
  if(m.type==='sheet-jump'&&![chrome.runtime.getURL('calendar.html'),chrome.runtime.getURL('desk.html')].includes(s.url))return;
  if(['apply-turn','check-claim-auth','guide-start'].includes(m.type)&&s.url!==chrome.runtime.getURL('turn.html'))return;
  if(m.type==='guide-move'&&!['desk.html','calendar.html','turn.html'].some(page=>s.url===chrome.runtime.getURL(page)))return;

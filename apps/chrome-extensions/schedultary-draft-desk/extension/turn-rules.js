@@ -1,4 +1,4 @@
-import {key,kinds,names,sameDayConflict,holidayLimitBlocks,dateBlock} from './engine.js';
+import {key,kinds,names,sameDayConflict,holidayLimitBlocks,dateBlock,orderedRank} from './engine.js';
 export const fileScope='https://www.googleapis.com/auth/drive.file';
 export const apiOrigin='https://sheets.googleapis.com/*';
 export const maxCount=n=>Math.max(0,Math.min(2,Number.isInteger(n)?n:0));
@@ -17,7 +17,7 @@ export function proposedTurn(p,s,board,limits){
  const picked=[],counts={};const max=k=>maxCount(limits[k]);
  for(let depth=0;depth<2;depth++)for(const kind of kinds){
  if(depth>=max(kind))continue;
- const order=[...new Set([...(s.rank?.[kind]||p.rank[kind]),...(p.turnBackups?.[kind]||[])])];
+ const order=orderedRank(p,s,kind);
  for(const date of order){
  const id=key(kind,date),v=board[id];if(v?.status!=='open'||!v.empty||!p.slots[kind]?.[date]||dateBlock(p,date)||!Number.isInteger(v.row))continue;
  const x={...fromBoard(id,v),name:names[kind],rank:order.indexOf(date)+1};

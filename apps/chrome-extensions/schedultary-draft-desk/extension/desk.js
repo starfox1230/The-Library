@@ -94,7 +94,15 @@ function drawSupply(){
  }))}
 const expanded=new Set();
 async function start(){const res=await fetch(chrome.runtime.getURL('local-plan.json'));if(!res.ok)throw Error('Personal plan not found.');p=await res.json();bindGuide($('manual-guide'),p);const saved=await chrome.storage.local.get(['desk','undo','board','sourceMode','sheetFeed']);s=saved.desk||{rank:structuredClone(p.rank),goals:{...p.goals},round:1,mark:{},seen:{},soccer:p.soccer||''};s.board=saved.board||{};h=saved.undo||[];source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;
- chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;if(changes.board)s.board=changes.board.newValue||{};const prev=feed;if(changes.sheetFeed)feed=changes.sheetFeed.newValue;if(changes.sourceMode){source=changes.sourceMode.newValue||'schedultary';draw();scan(true)}else if(changes.board&&source!=='sheets'||changes.sheetFeed&&source==='sheets'&&prev?.changeAt!==feed?.changeAt)draw();else if(source==='sheets'&&changes.sheetFeed)sheetsStatus.render(feed,true)});
+ chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;
+ const roundChanged=changes.desk&&changes.desk.newValue?.round!==s.round;
+ if(roundChanged&&changes.desk.newValue)Object.assign(s,changes.desk.newValue);
+ if(changes.board)s.board=changes.board.newValue||{};
+ const prev=feed;if(changes.sheetFeed)feed=changes.sheetFeed.newValue;
+ if(changes.sourceMode){source=changes.sourceMode.newValue||'schedultary';draw();scan(true)}
+ else if(roundChanged||changes.board&&source!=='sheets'||changes.sheetFeed&&source==='sheets'&&prev?.changeAt!==feed?.changeAt)draw();
+ else if(source==='sheets'&&changes.sheetFeed)sheetsStatus.render(feed,true)
+ });
  const calendarFrame=$('sidebar-calendar');
  window.addEventListener('message',e=>{
  if(e.source===calendarFrame.contentWindow&&e.origin===location.origin&&e.data?.kind==='show-pick-review'&&source==='sheets')pickReview.open();

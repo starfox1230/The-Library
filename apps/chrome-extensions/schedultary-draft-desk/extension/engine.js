@@ -1,5 +1,6 @@
 export const kinds=['day','neuro','us'], names={day:'US AM',neuro:'N PM',us:'US PM'};
 export const key=(k,d)=>k+'|'+d;
+export const orderedRank=(plan,state,kind)=>[...new Set([...(state.rank?.[kind]||plan.rank[kind]),...(plan.turnBackups?.[kind]||[])])];
 export function dateBlock(p,date){
  return p.exclusions?.find(x=>date>=x.start&&date<=x.end)?.label||
  (new Date(date+'T12:00Z').getUTCDay()===0?'Sunday':null);
