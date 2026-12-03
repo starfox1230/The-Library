@@ -1,4 +1,4 @@
-import {kinds,names} from './engine.js';
+import {kinds} from './engine.js';
 import {sheetConfig} from './sheet-feed.js';
 import {bindGuide,guideTarget} from './manual-guide.js';
 import {proposedTurn} from './turn-rules.js';
@@ -6,8 +6,18 @@ import {apiOrigin,oauthConfigured,getFileToken} from './turn-write.js';
 const $=id=>document.getElementById(id), say=t=>$('progress').textContent=t, call=(type,args={})=>chrome.runtime.sendMessage({type,...args});
 const usd=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
 const date=d=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
+const embedded=window.parent!==window;
 let plan,config,preview=[],reviewRound,authorized=false,busy=false;
 const chosen=()=>preview.filter((_,i)=>$('pick-'+i)?.checked);
+async function openGuide(picks,index=0){
+ if(busy||!picks.length)return;
+ busy=true;controls();
+ try{
+ const r=await call('guide-start',{picks,index,reuseActiveTab:embedded});
+ if(!r?.ok)throw Error(r?.message||'Could not open the pick.');
+ say('Cell opened. Enter your name in Sheets, then use Next pick.');
+ }catch(e){say(e.message)}finally{busy=false;controls()}
+}
 function controls(){
  $('start-guide').disabled=busy||!chosen().length;$('review').disabled=busy;$('connect').disabled=busy;
  $('apply').disabled=busy||!authorized||!$('my-turn').checked||!chosen().length;
@@ -20,6 +30,7 @@ function paint(picks){
  const row=document.createElement('div');row.className='row bar';const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=true;box.id='pick-'+i;
  label.append(box,document.createTextNode(' '+x.name+' · '+date(x.date)+' · '+usd(x.pay)+' · rank '+x.rank));box.onchange=controls;
  const jump=document.createElement('a'),target=guideTarget(plan,x);jump.textContent=target.tab+'!'+target.cell;jump.href=target.url;jump.target='_blank';jump.rel='noopener';
+ jump.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();const picks=chosen(),index=picks.indexOf(x);return index<0?openGuide([x]):openGuide(picks,index)};
  row.append(label,jump);$('picks').append(row);
  }if(!picks.length)$('picks').textContent='No matching open choices in your ranked list.';
 }
@@ -48,13 +59,21 @@ async function apply(){
  finally{busy=false;controls()}
 }
 async function start(){
+ if(embedded){
+ document.body.classList.add('review-embedded');
+ $('review').textContent='Refresh my picks';
+ $('sheet-link').hidden=true;
+ $('guide-help').textContent='The workbook opens beside this sidebar. After editing, use Next pick above.';
+ $('write-controls').hidden=$('write-setup').hidden=true;
+ new ResizeObserver(()=>window.parent.postMessage({kind:'review-height',height:document.body.getBoundingClientRect().height},location.origin)).observe(document.body);
+ }
  plan=await (await fetch(chrome.runtime.getURL('local-plan.json'))).json();config=sheetConfig(plan);
  $('sheet-link').href='https://docs.google.com/spreadsheets/d/'+config.id+'/edit';
  $('claim-name').value=config.claimName||plan.ownerName;
  $('turn-info').textContent=plan.draftName+' · '+$('claim-name').value;
  $('copy').onclick=()=>navigator.clipboard.writeText($('claim-name').value).then(()=>say('Assignee name copied.'),()=>{$('claim-name').select();say('Press Ctrl+C to copy the assignee name.')});
- bindGuide($('manual-guide'),plan);
- $('start-guide').onclick=async()=>{busy=true;controls();try{const r=await call('guide-start',{picks:chosen()});if(!r?.ok)throw Error(r?.message||'Could not start guided picks.');say('First cell opened. Use Next pick after entering your name.');}catch(e){say(e.message)}finally{busy=false;controls()}};
+ if(!embedded)bindGuide($('manual-guide'),plan);
+ $('start-guide').onclick=()=>openGuide(chosen());
  $('review').onclick=review;$('apply').onclick=apply;$('my-turn').onchange=controls;
  $('connect').hidden=!oauthConfigured();
  authText(oauthConfigured()?'Connect Google Sheets to authorize writes to the chosen workbook.':'Write access not connected. The review and exact cell links are ready to use.');
