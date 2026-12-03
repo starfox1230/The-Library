@@ -21,4 +21,7 @@ assert.equal(weekFit(monday).tone,'good');assert.equal(weekFit(tuesday).tone,'go
 assert.equal(weekFit(midSoccer).label,'Soccer?');
 weekState.rank.us.push(monday);assert.equal(weekFit(monday).tone,'ideal');
 weekState.board['us|'+tuesday]={status:'taken'};assert.equal(weekFit(tuesday).label,'Taken');
+weekState.board['us|2030-01-09']={status:'open',pay:420,row:7};weekState.sheetMode=true;
+assert.notEqual(weekFit('2030-01-09').tone,'absent');
+assert.equal(weekFit('2030-01-09').pay,420);
 console.log('Calendar fit tests passed');

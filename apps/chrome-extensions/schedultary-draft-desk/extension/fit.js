@@ -3,7 +3,7 @@ import {key,kinds,names,ownership,sameDayConflict} from './engine.js';
 // Personal fit is separate from live availability and month urgency.
 export function calendarSlot(p,s,k,d,marks=ownership(s)){
  const id=key(k,d),entry=marks[id],f=s.board?.[id]?.status||s.seen?.[id]?.v;
- const rank=s.rank[k].indexOf(d)+1, note=p.dateNotes?.[d], pay=p.slots[k]?.[d]!=null||f==='mine'||f==='taken'?(s.board?.[id]?.pay??p.slots[k]?.[d]):undefined;
+ const rank=s.rank[k].indexOf(d)+1, note=p.dateNotes?.[d], pay=p.slots[k]?.[d]!=null||f==='mine'||f==='taken'||s.sheetMode&&f==='open'?(s.board?.[id]?.pay??p.slots[k]?.[d]):undefined;
  const w=new Date(d+'T12:00Z').getUTCDay(),holiday=p.holidays.includes(d);
  const evidence=f==='open'?'Last seen open':f==='unavailable'?'Observed unavailable':f==='taken'?'Observed taken':f==='mine'?'Observed yours':'Availability unverified';
  const make=(tone,label,detail)=>({tone,label,detail,evidence,note:note?.label,rank,pay});

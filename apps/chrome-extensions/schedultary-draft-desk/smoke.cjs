@@ -26,7 +26,7 @@ await stored('open');await mock.close();console.log('Passed: MV3 load, manual un
 const cal=await ctx.newPage();await cal.goto('chrome-extension://'+id+'/calendar.html');await cal.locator('.day').first().waitFor();
 assert.equal(await cal.locator('#type').inputValue(),'all');
 const noShifts=cal.locator('[data-date="2027-01-01"]');assert.equal(await noShifts.locator('[data-kind]').count(),0);
-assert.equal(await noShifts.getAttribute('aria-label'),'January 1');
+assert.equal(await noShifts.locator('.day-select').getAttribute('aria-label'),'January 1');
 await noShifts.click();assert.equal(await cal.locator('#detail p').count(),0);
 const calDate=p.rank.neuro.find(d=>p.slots.us[d]),calKey='us|'+calDate;
 await cal.locator('#month').selectOption(calDate.slice(0,7));await cal.locator('#type').selectOption('neuro');
@@ -40,7 +40,7 @@ const monthSummary=cal.locator('.calendar-month .month-totals');
 assert.equal(await monthSummary.locator('.month-pay').innerText(),'$'+p.slots.us[calDate].toLocaleString('en-US'));
 assert.equal(await monthSummary.locator('.month-count').innerText(),'US PM 1');
 assert.equal(await monthSummary.locator('.month-pay').evaluate(n=>getComputedStyle(n).color),'rgb(23, 101, 61)');
-assert.match(await cell.getAttribute('aria-label'),/Neuro Evening Blocked/);
+assert.match(await cell.locator('.day-select').getAttribute('aria-label'),/Neuro Evening Blocked/);
 assert.equal(await cell.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(185, 217, 255)');
 assert.equal(await cell.locator('.mine').innerText(),'Yours · US PM');
 await cal.locator('#type').selectOption('all');
@@ -59,7 +59,7 @@ assert(await laterCell.evaluate(n=>n.closest('.calendar-month').contains(documen
 await sw.evaluate(async(d)=>{const {board={}}=await chrome.storage.local.get('board');board['neuro|'+d]={status:'mine',at:Date.now()};await chrome.storage.local.set({board})},laterDate);
 await laterCell.locator('.mine').waitFor();
 assert.equal(await monthPanels.last().locator('.month-count').innerText(),'Neuro PM 1');
-assert.equal(await cal.locator('#month').inputValue(),'all');assert.equal(await laterCell.getAttribute('aria-pressed'),'true');
+assert.equal(await cal.locator('#month').inputValue(),'all');assert.equal(await laterCell.locator('.day-select').getAttribute('aria-pressed'),'true');
 assert(await cal.evaluate(()=>window.scrollY>0));
 await cal.locator('#month').selectOption(calDate.slice(0,7));assert.equal(await monthPanels.count(),1);
 assert.equal(await marker.innerText(),'Neuro blocked');
@@ -114,11 +114,43 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await frame.getByRole('button',{name:'Open first pick →'}).evaluate(button=>button.click());
  await activeBook.waitForURL(activeTarget);
  assert.equal(ctx.pages().length,activeCount,'Starting in the sidebar reuses the active workbook');
+ // Verified shifts on the same calendar date jump to distinct cells without changing the guide.
+ const pair=Object.keys(f.board).find(key=>{
+ const [kind,date]=key.split('|'),entries=['us','neuro'].map(k=>f.board[k+'|'+date]);
+ return kind==='us'&&entries.every(e=>e?.pay>0&&e.status!=='unavailable');
+ });
+ assert(pair,'The workbook has a day with both evening shifts');
+ const jumpDate=pair.split('|')[1],jumpCell=cal.locator('[data-date="'+jumpDate+'"]');
+ await cal.locator('#month').selectOption(jumpDate.slice(0,7));
+ await cal.locator('#type').selectOption('all');
+ await jumpCell.locator('.day-select').click();
+ const detail=await cal.locator('#detail').innerText();
+ assert.match(detail,/US PM/);
+ const queueBefore=await sw.evaluate(()=>chrome.storage.local.get('manualPickGuide'));
+ for(const kind of ['us','neuro']){
+ const link=jumpCell.locator('.shift-link[data-kind="'+kind+'"]'),expected=workbookOrigin+'#gid='+p.googleSheet.tabs[kind]+'&range=D'+f.board[kind+'|'+jumpDate].row;
+ assert.equal(await link.getAttribute('href'),expected);
+ await link.hover();assert.equal(await link.evaluate(n=>getComputedStyle(n).outlineStyle),'solid');
+ if(kind==='neuro')await link.press('Enter');else await link.click();
+ await activeBook.waitForURL(expected);
+ assert.equal(await cal.locator('#detail').innerText(),detail,'Opening a shift leaves the date details in place');
+ }
+ assert.deepEqual(await sw.evaluate(()=>chrome.storage.local.get('manualPickGuide')),queueBefore);
+ const compact=page.frameLocator('iframe[title="Shift fit calendar"]');
+ await compact.locator('#month').selectOption(jumpDate.slice(0,7));
+ await compact.locator('#type').selectOption('all');
+ const compactShift=compact.locator('[data-date="'+jumpDate+'"] .shift-link[data-kind="us"]');
+ const compactTarget=await compactShift.getAttribute('href');
+ await compactShift.click();await activeBook.waitForURL(compactTarget);
+ assert.equal(ctx.pages().length,activeCount,'Both calendar views reuse the workbook tab');
  await activeBook.close();
- console.log('Sidebar review, exact cell links, Previous/Next, narrow layout, and active workbook reuse passed.');
+ console.log('Sidebar review and calendar cell navigation passed: hover, keyboard, distinct tabs/ranges, active workbook reuse, and unchanged queue.');
  await turn.close();await cal.bringToFront();
  const initialStatus=await cal.locator('#sync-state').innerText();await cal.waitForFunction(first=>document.querySelector('#sync-state').textContent!==first,initialStatus,{timeout:25000});assert.match(await cal.locator('#sync-state').innerText(),/Google Sheets · checked/);
- await cal.locator('#source').selectOption('schedultary');await marker.waitFor();assert.equal(await marker.innerText(),'Neuro blocked');
+ await cal.locator('#source').selectOption('schedultary');
+ await cal.locator('#month').selectOption(calDate.slice(0,7));await cal.locator('#type').selectOption('neuro');
+ await marker.waitFor();assert.equal(await marker.innerText(),'Neuro blocked');
+ assert.equal(await cal.locator('.shift-link').count(),0);
  console.log('Real workbook read in Chrome through the read-only feed, automatic recheck and separate mode verified.');
 }
 }finally{await ctx.close()}})().catch(e=>{console.error(e);process.exitCode=1});

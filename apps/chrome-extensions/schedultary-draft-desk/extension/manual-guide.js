@@ -1,5 +1,5 @@
 import {kinds,names} from './engine.js';
-import {sheetConfig} from './sheet-feed.js';
+import {assigneeCell,sheetConfig} from './sheet-feed.js';
 
 export const guideStorageKey='manualPickGuide';
 const formatDate=iso=>new Date(iso+'T12:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
@@ -7,8 +7,7 @@ const formatDate=iso=>new Date(iso+'T12:00Z').toLocaleDateString('en-US',{weekda
 export function guideTarget(plan,pick){
  const config=sheetConfig(plan),{kind,date,row}=pick||{};
  if(!kinds.includes(kind)||!/^\d{4}-\d\d-\d\d$/.test(date)||date<config.start||date>config.end||!plan.slots[kind]?.[date]||!Number.isInteger(row)||row<2||row>420)throw Error('That pick is not a valid draft cell.');
- const cell='D'+row,tab=config.tabNames?.[kind]||names[kind];
- return {cell,tab,url:'https://docs.google.com/spreadsheets/d/'+config.id+'/edit#gid='+config.tabs[kind]+'&range='+cell};
+ return {...assigneeCell(config,kind,row),tab:config.tabNames?.[kind]||names[kind]};
 }
 
 export function orderedGuide(plan,picks){

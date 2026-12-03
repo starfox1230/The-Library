@@ -21,6 +21,15 @@ export function sheetConfig(p){
 export function csvUrl(s,k){
  return 'https://docs.google.com/spreadsheets/d/'+s.id+'/gviz/tq?'+new URLSearchParams({tqx:'out:csv',gid:String(s.tabs[k]),range:'A1:E420',headers:'0'});
 }
+export function assigneeCell(config,kind,row){
+ const cell='D'+row;
+ return {cell,url:'https://docs.google.com/spreadsheets/d/'+config.id+'/edit#gid='+config.tabs[kind]+'&range='+cell};
+}
+export function sheetShiftTarget(config,kind,date,entry){
+ if(!config||!['day','neuro','us'].includes(kind)||!/^\d{4}-\d\d-\d\d$/.test(date)||date<config.start||date>config.end)return null;
+ if(!entry||!['mine','taken','open'].includes(entry.status)||!(entry.pay>0)||!Number.isInteger(entry.row)||entry.row<2||entry.row>420)return null;
+ return assigneeCell(config,kind,entry.row);
+}
 export function parseTab(text,k,s,ownerName){
  return parseRows(csv(text.replace(/^\uFEFF/,'')),k,s,ownerName);
 }

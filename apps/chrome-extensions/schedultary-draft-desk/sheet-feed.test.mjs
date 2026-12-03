@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {csv,parseTab,sheetConfig,csvUrl,sheetState,sheetFailure,sheetLabel} from './extension/sheet-feed.js';
+import {csv,parseTab,sheetConfig,csvUrl,sheetState,sheetFailure,sheetLabel,sheetShiftTarget} from './extension/sheet-feed.js';
 import {monthly} from './extension/engine.js';
 const s=sheetConfig({googleSheet:{id:'fixture_sheet_1234567890',tabs:{day:0,us:11,neuro:22},start:'2027-01-04',end:'2027-06-30',ownerAliases:['Jones','Jones, Sterling']}});
 assert.match(csvUrl(s,'day'),/^https:\/\/docs\.google\.com\/spreadsheets\/d\/fixture_sheet_/)
@@ -12,6 +12,10 @@ for(let d=new Date(s.start+'T12:00Z');d.toISOString().slice(0,10)<=s.end;d.setUT
 const ser=rr=>rr.map(r=>r.map(c=>'"'+c+'"').join(',')).join('\r\n'), parse=()=>parseTab(ser(rows),'us',s,'Sterling Jones');
 let board=parse();assert.equal(board['us|2027-01-04'].status,'mine');assert.equal(board['us|2027-01-05'].status,'mine');assert.equal(board['us|2027-01-06'].status,'taken');assert.equal(board['us|2027-01-07'].status,'open');assert.equal(board['us|2027-01-08'].status,'unavailable');assert.equal(board['us|2027-06-30'].status,'open');
 const state=sheetState({board:{},mark:{'us|2027-01-07':{status:'mine'}},seen:{}},{board});
+const target=d=>sheetShiftTarget(s,'us',d,board['us|'+d]);
+for(let i=4;i<=7;i++)assert.deepEqual(target('2027-01-0'+i),{cell:'D'+(i-1),url:'https://docs.google.com/spreadsheets/d/'+s.id+'/edit#gid=11&range=D'+(i-1)});
+assert.equal(target('2027-01-08'),null);assert.equal(target('2027-01-03'),null);
+assert.equal(sheetShiftTarget(s,'day','2027-01-04',{status:'open',row:0,pay:100}),null);
 assert.equal(monthly({slots:{us:{}}},state)['2027-01'],1000);
 rows[2][3]='';board=parse();assert.equal(board['us|2027-01-04'].status,'open');
 assert.throws(()=>parseTab('<html>Sign in</html>','us',s,'Sterling Jones'));
