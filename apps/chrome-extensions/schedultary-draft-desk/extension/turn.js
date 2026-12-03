@@ -1,4 +1,4 @@
-import {kinds,holidayRuleFor,holidayRuleLabel} from './engine.js';
+import {kinds,names,holidayRuleFor,holidayRuleLabel} from './engine.js';
 import {sheetConfig} from './sheet-feed.js';
 import {bindGuide,guideTarget} from './manual-guide.js';
 import {proposedTurn} from './turn-rules.js';
@@ -63,6 +63,7 @@ async function apply(){
  finally{busy=false;controls()}
 }
 async function start(){
+ for(const label of document.querySelectorAll('[data-shift-name]'))label.textContent=names[label.dataset.shiftName];
  if(embedded){
  document.body.classList.add('review-embedded');
  $('review').textContent='Refresh my picks';

@@ -5,10 +5,7 @@ import {bindCellLink,copyAssignee} from './cell-clipboard.js';
 const $=id=>document.getElementById(id), el=(t,v,c)=>{const n=document.createElement(t);n.textContent=v;if(c)n.className=c;return n};
 const dt=d=>new Date(d+'T12:00Z'),fmt=(d,options)=>dt(d).toLocaleDateString('en-US',{...options,timeZone:'UTC'});
 const monthName=m=>fmt(m+'-01',{month:'long',year:'numeric'});
-const short={day:'USD',neuro:'NPM',us:'USPM'};
-const conflictLabel={day:'US Day blocked',neuro:'Neuro blocked',us:'US PM blocked'};
 const payFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2});
-const countName={neuro:'Neuro PM',us:'US PM',day:'US Day'};
 let p,s,month,type,pick,months,config,source='schedultary',feed;const embedded=window.parent!==window;
 function shiftChip(kind,date,label,tone,stateLabel,detail,board){
  const target=source==='sheets'?sheetShiftTarget(config,kind,date,board?.[key(kind,date)]):null;
@@ -17,7 +14,7 @@ function shiftChip(kind,date,label,tone,stateLabel,detail,board){
  if(target){
  chip.href=target.url;chip.target='_blank';chip.rel='noopener';
  chip.title='Open '+target.cell+' in Google Sheets · '+detail;
- chip.setAttribute('aria-label','Open '+countName[kind]+' for '+fmt(date,{month:'long',day:'numeric'})+' in Google Sheets · '+stateLabel);
+ chip.setAttribute('aria-label','Open '+names[kind]+' for '+fmt(date,{month:'long',day:'numeric'})+' in Google Sheets · '+stateLabel);
  const name=config.claimName||p.ownerName;
  bindCellLink(chip,name,async()=>{
  $('jump-status').textContent='';
@@ -39,9 +36,9 @@ function monthGrid(m,state,marks,chosen,total){
  for(const k of ['neuro','us','day']){
  const count=total?.counts[k],goal=p.shiftGoals?.[m]?.[k];if(!count)continue;
  const hasGoal=Number.isInteger(goal)&&goal>=0;
- const progress=el('span',countName[k]+' '+count+(hasGoal?'/'+goal:''),'month-count');
+ const progress=el('span',names[k]+' '+count+(hasGoal?'/'+goal:''),'month-count');
  progress.dataset.kind=k;
- if(hasGoal)progress.title=countName[k]+': '+count+' assigned, '+goal+' planned';
+ if(hasGoal)progress.title=names[k]+': '+count+' assigned, '+goal+' planned';
  summary.append(progress);
  }
  heading.append(title,summary);
@@ -52,10 +49,10 @@ function monthGrid(m,state,marks,chosen,total){
  day.dataset.date=d;btn.type='button';btn.setAttribute('aria-pressed',String(d===pick));day.append(btn);
  const owned=kinds.filter(k=>marks[key(k,d)]?.status==='mine'),hiddenOwned=owned.filter(k=>!chosen.includes(k));
  if(owned.length)day.classList.add('day-owned');
- for(const k of hiddenOwned)day.append(shiftChip(k,d,'Yours · '+(embedded?short[k]:names[k]),'mine','Yours','Already assigned to you.',state.board));
+ for(const k of hiddenOwned)day.append(shiftChip(k,d,'Yours · '+names[k],'mine','Yours','Already assigned to you.',state.board));
  const note=p.dateNotes?.[d];if(note)day.append(el('span',embedded?'Birthday':note.label,'note'));
- const summary=[];for(const k of chosen){const v=calendarSlot(p,state,k,d,marks);if(v.tone==='absent')continue;const label=(chosen.length>1?(embedded?short[k]:names[k])+' · ':'')+v.label;
- const chip=shiftChip(k,d,v.conflict?conflictLabel[k]:label,v.tone+(v.conflict?' conflict-marker':v.evidence==='Availability unverified'&&['ideal','good','backup','caution'].includes(v.tone)?' unknown':''),v.label,names[k]+': '+v.detail+' '+v.evidence,state.board);
+ const summary=[];for(const k of chosen){const v=calendarSlot(p,state,k,d,marks);if(v.tone==='absent')continue;const label=(chosen.length>1?names[k]+' · ':'')+v.label;
+ const chip=shiftChip(k,d,v.conflict?names[k]+' blocked':label,v.tone+(v.conflict?' conflict-marker':v.evidence==='Availability unverified'&&['ideal','good','backup','caution'].includes(v.tone)?' unknown':''),v.label,names[k]+': '+v.detail+' '+v.evidence,state.board);
  day.append(chip);summary.push(names[k]+' '+v.label)}
  const descriptions=[...hiddenOwned.map(k=>names[k]+' Yours'),...summary];if(note)descriptions.push(note.label);
  btn.setAttribute('aria-label',[fmt(d,{month:'long',day:'numeric'}),...descriptions].join('. '));
@@ -89,6 +86,7 @@ async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.js
  source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;
  s={...defaults,...saved.desk,board:saved.board||{}};months=Object.keys(s.goals).sort();month='all';type='all';
  $('month').add(new Option('All months','all'));for(const m of months)$('month').add(new Option(monthName(m),m));
+ for(const k of kinds)$('type').add(new Option(names[k],k));
  const move=m=>{month=m;pick=null;draw();window.scrollTo(0,0)};$('prev').onclick=()=>move(months[months.indexOf(month)-1]);$('next').onclick=()=>move(months[months.indexOf(month)+1]);$('month').onchange=e=>move(e.target.value);$('type').onchange=e=>{type=e.target.value;draw()};
  $('source').onchange=e=>chrome.storage.local.set({sourceMode:e.target.value});
  chrome.storage.onChanged.addListener((c,a)=>{if(a!=='local')return;if(c.desk||c.board)s={...s,...(c.desk?.newValue||{}),board:c.board?c.board.newValue||{}:s.board};const prev=feed;if(c.sheetFeed)feed=c.sheetFeed.newValue;if(c.sourceMode){source=c.sourceMode.newValue||'schedultary';$('jump-status').textContent='';poll(true)}if(c.desk||c.sourceMode||c.board&&source!=='sheets'||c.sheetFeed&&source==='sheets'&&feed?.changeAt!==prev?.changeAt)draw();else if(c.sheetFeed)status()});

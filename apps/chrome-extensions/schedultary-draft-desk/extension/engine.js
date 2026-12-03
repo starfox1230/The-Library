@@ -1,4 +1,4 @@
-export const kinds=['day','neuro','us'], names={day:'US Day',neuro:'Neuro Evening',us:'US PM'};
+export const kinds=['day','neuro','us'], names={day:'US AM',neuro:'N PM',us:'US PM'};
 export const key=(k,d)=>k+'|'+d;
 export const defaultHolidayRule='day';
 export const holidayRuleLabel={day:'One holiday daytime shift · no separate night limit',date:'One distinct holiday date',shift:'One holiday shift total'};

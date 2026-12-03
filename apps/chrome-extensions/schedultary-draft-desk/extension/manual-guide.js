@@ -52,7 +52,7 @@ export function bindGuide(root,plan){
  if(root.hidden)return;
  actions.replaceChildren();
  const item=queue.picks[queue.index],count=queue.picks.length;
- if(item){const {tab,cell}=guideTarget(plan,item);info.textContent=(queue.index+1)+' / '+count+' · '+formatDate(item.date)+' · '+names[item.kind]+' · '+tab+'!'+cell;}
+ if(item){const {cell}=guideTarget(plan,item);info.textContent=(queue.index+1)+' / '+count+' · '+formatDate(item.date)+' · '+names[item.kind]+' · '+cell;}
  else info.textContent='End of list · check your edits in the workbook.';
  const move=action=>async()=>{
  if(busy)return;
