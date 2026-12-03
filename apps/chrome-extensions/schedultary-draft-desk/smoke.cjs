@@ -95,7 +95,14 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  assert.match(await turn.locator('#picks a').first().getAttribute('href'),/#gid=\d+&range=D\d+$/);
  const first=await turn.locator('#picks a').nth(0).getAttribute('href'),second=await turn.locator('#picks a').nth(1).getAttribute('href');
  const workbookOrigin='https://docs.google.com/spreadsheets/d/'+p.googleSheet.id+'/edit';
- await ctx.route(workbookOrigin+'*',route=>route.fulfill({contentType:'text/html',body:'<title>Manual guide test</title><p>Read-only navigation fixture</p>'}));
+ const accountUrl=workbookOrigin+'?authuser=1&gid=0',inWorkbook=url=>accountUrl+new URL(url).hash;
+ await ctx.route(workbookOrigin+'*',route=>route.fulfill({contentType:'text/html',body:`<title>Manual guide test</title><input id="t-name-box" readonly><div class="grid-container"><div class="native-scrollbar-x" style="overflow:auto;width:120px"><div style="width:500px;height:10px"></div></div></div><script>
+ const bar=document.querySelector('.native-scrollbar-x'),nameBox=document.getElementById('t-name-box');
+ function select(){nameBox.value=new URLSearchParams(location.hash.slice(1)).get('range')||'A1';bar.scrollLeft=120;}
+ select();addEventListener('hashchange',select);
+ </script>`}));
+ const workbook=await ctx.newPage();await workbook.goto(accountUrl);
+ await workbook.evaluate(()=>document.body.dataset.sameDocument='yes');
  const probe=await ctx.newPage();await probe.setContent('<textarea id="clip-probe"></textarea>');
  const pasteName=async()=>{
  await probe.bringToFront();
@@ -104,17 +111,21 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await field.fill('clipboard smoke sentinel');await field.selectText();await field.press('Control+c');
  };
  await turn.bringToFront();
- const opened=ctx.waitForEvent('page');
+ const tabsAtStart=ctx.pages().length;
  await turn.getByRole('button',{name:'Open first pick →'}).click();
- const workbook=await opened;await workbook.waitForURL(first);
+ await workbook.waitForURL(inWorkbook(first));
+ await workbook.waitForFunction(()=>document.querySelector('.native-scrollbar-x').scrollLeft===0);
+ assert.equal(await workbook.locator('body').getAttribute('data-same-document'),'yes');
+ assert.equal(await workbook.locator('#t-name-box').inputValue(),new URLSearchParams(new URL(first).hash.slice(1)).get('range'));
+ assert.equal(ctx.pages().length,tabsAtStart,'An already open editor is reused without a new tab');
  await pasteName();
  const guide=page.locator('#manual-guide');await guide.waitFor({state:'visible'});
  await page.bringToFront();
- await guide.getByRole('button',{name:'Next pick →'}).click();await workbook.waitForURL(second);
+ await guide.getByRole('button',{name:'Next pick →'}).click();await workbook.waitForURL(inWorkbook(second));
  await pasteName();
  assert.match(await guide.locator('.guide-info').innerText(),/^2 \/ /);
  await page.bringToFront();
- await guide.getByRole('button',{name:'Previous pick'}).click();await workbook.waitForURL(first);
+ await guide.getByRole('button',{name:'Previous pick'}).click();await workbook.waitForURL(inWorkbook(first));
  await page.setViewportSize({width:335,height:740});
  const tabsBefore=ctx.pages().length;
  await page.getByRole('button',{name:'Review my picks',exact:true}).click();
@@ -129,26 +140,36 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  assert.equal(await frame.getByRole('button',{name:/Copy assignee/}).count(),0);
  assert.equal(await guide.getByRole('button',{name:/^Copy/}).count(),0);
  const inlineFirst=await inlineLinks.nth(0).getAttribute('href'),inlineSecond=await inlineLinks.nth(1).getAttribute('href');
- await inlineLinks.nth(1).click();await workbook.waitForURL(inlineSecond);
+ const frag=new URLSearchParams(new URL(inlineFirst).hash.slice(1)),filled=Object.entries(f.board).find(([id,value])=>p.googleSheet.tabs[id.split('|')[0]]===Number(frag.get('gid'))&&value.row===Number(frag.get('range').slice(1)))?.[0];
+ assert(filled,'Can identify the first proposed cell from its tab and row');
+ const saved=await sw.evaluate(async key=>{
+ const {sheetFeed}=await chrome.storage.local.get('sheetFeed');
+ const board={...sheetFeed.board,[key]:{...sheetFeed.board[key],status:'mine',empty:false}};
+ await chrome.storage.local.set({sheetFeed:{...sheetFeed,board,checkedAt:Date.now()+30000,changeAt:Date.now()}});
+ return sheetFeed;
+ },filled);
+ // Simulate entering the name in an earlier pick; leave the sidebar's review open.
+ await inlineLinks.nth(1).click();await workbook.waitForURL(inWorkbook(inlineSecond));
  await pasteName();
  await page.bringToFront();
  await page.waitForFunction(()=>document.querySelector('#manual-guide .guide-info').textContent.startsWith('2 / '));
- await guide.getByRole('button',{name:'Previous pick'}).click();await workbook.waitForURL(inlineFirst);
- await guide.getByRole('button',{name:'Next pick →'}).click();await workbook.waitForURL(inlineSecond);
+ await guide.getByRole('button',{name:'Previous pick'}).click();await workbook.waitForURL(inWorkbook(inlineFirst));
+ await guide.getByRole('button',{name:'Next pick →'}).click();await workbook.waitForURL(inWorkbook(inlineSecond));
+ await sw.evaluate(sheetFeed=>chrome.storage.local.set({sheetFeed}),saved);
  assert.equal(ctx.pages().length,tabsBefore,'Direct link and guide moves reuse the same workbook tab');
  await page.getByRole('button',{name:'Hide pick review'}).click();
  assert(await page.locator('#turn-frame').isHidden());
  assert(await guide.isVisible(),'Guided navigation stays available after closing review');
  await workbook.close();
  // With no remembered guide tab, the active workbook is the browser tab beside the sidebar.
- const activeBook=await ctx.newPage();await activeBook.goto(workbookOrigin);
+ const activeBook=await ctx.newPage();await activeBook.goto(accountUrl);
  await page.getByRole('button',{name:'Review my picks',exact:true}).click();
  await frame.getByRole('button',{name:'Refresh my picks'}).click();
  await inlineLinks.first().waitFor();
  const activeTarget=await inlineLinks.first().getAttribute('href'),activeCount=ctx.pages().length;
  await activeBook.bringToFront();
  await frame.getByRole('button',{name:'Open first pick →'}).evaluate(button=>button.click());
- await activeBook.waitForURL(activeTarget);
+ await activeBook.waitForURL(inWorkbook(activeTarget));
  assert.equal(ctx.pages().length,activeCount,'Starting in the sidebar reuses the active workbook');
  // Verified shifts on the same calendar date jump to distinct cells without changing the guide.
  const pair=Object.keys(f.board).find(key=>{
@@ -169,7 +190,7 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  assert.equal(await link.getAttribute('href'),expected);
  await link.hover();assert.equal(await link.evaluate(n=>getComputedStyle(n).outlineStyle),'solid');
  if(kind==='neuro')await link.press('Enter');else await link.click();
- await activeBook.waitForURL(expected);
+ await activeBook.waitForURL(inWorkbook(expected));
  await pasteName();
  assert.equal(await cal.locator('#detail').innerText(),detail,'Opening a shift leaves the date details in place');
  }
@@ -180,13 +201,13 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  const compactShift=compact.locator('[data-date="'+jumpDate+'"] .shift-link[data-kind="us"]');
  const compactTarget=await compactShift.getAttribute('href');
  await page.bringToFront();
- await compactShift.click();await activeBook.waitForURL(compactTarget);
+ await compactShift.click();await activeBook.waitForURL(inWorkbook(compactTarget));
  await pasteName();
  await page.locator('#ledger-owner').selectOption('all');
  const ledgerLink=ledger.locator('.ledger-month .row a').first();
  const ledgerTarget=await ledgerLink.getAttribute('href');
  await page.bringToFront();
- await ledgerLink.click();await activeBook.waitForURL(ledgerTarget);
+ await ledgerLink.click();await activeBook.waitForURL(inWorkbook(ledgerTarget));
  await pasteName();
  assert.equal(ctx.pages().length,activeCount,'Both calendar views reuse the workbook tab');
  await activeBook.close();

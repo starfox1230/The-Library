@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {proposedTurn,checkTurn,canPair} from './extension/turn-rules.js';
 import {holidayRuleFor} from './extension/engine.js';
+import {guidePosition} from './extension/manual-guide.js';
 import {parseGrid,writeBatch,verifiedApply,googleSheetClient} from './extension/turn-write.js';
 
 const dates=['2027-01-04','2027-01-05','2027-01-06'],[a,b,c]=dates;
@@ -32,6 +33,11 @@ assert.equal(canPair(p,'day',[{kind:'us',date:b}],{kind:'day',date:c}),true);
 assert.equal(canPair(p,'day',[{kind:'us',date:b}],{kind:'neuro',date:b}),false);
 const updated=proposedTurn(p,{rank:{...p.rank,day:[b,c],us:[b,c],neuro:[]},rule:holidayRuleFor(s)},board,{day:2,us:2,neuro:0}).picked;
 assert.deepEqual(updated.map(x=>x.id),['day|'+b,'us|'+b,'us|'+c]);
+const partlyFilled={...board,[picked[0].id]:{...board[picked[0].id],status:'mine',empty:false}};
+assert.equal(guidePosition(picked,partlyFilled),1);
+assert.equal(guidePosition(picked,partlyFilled,{index:1}),1);
+assert.throws(()=>guidePosition(picked,partlyFilled,{index:0}),/no longer blank/);
+assert.equal(guidePosition(picked,partlyFilled,{previous:{picks:picked,index:1},action:'back'}),0);
 const request=writeBatch(p.googleSheet,picked);
 assert(request.requests.every(x=>x.updateCells.fields==='userEnteredValue'&&x.updateCells.range.startColumnIndex===3&&x.updateCells.range.endColumnIndex===4&&x.updateCells.rows.length===1));
 assert.equal(request.requests[0].updateCells.rows[0].values[0].userEnteredValue.stringValue,'Jones');

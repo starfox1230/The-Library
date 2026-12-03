@@ -10,12 +10,12 @@ const date=d=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{weekday:'short',
 const embedded=window.parent!==window;
 let plan,config,assignee,preview=[],reviewRound,authorized=false,busy=false;
 const chosen=()=>preview.filter((_,i)=>$('pick-'+i)?.checked);
-async function openGuide(picks,index=0){
+async function openGuide(picks,index){
  if(busy||!picks.length)return;
  busy=true;const copying=copyAssignee(assignee);controls();
  try{
  const copied=await copying;
- const r=await call('guide-start',{picks,index,reuseActiveTab:embedded});
+ const r=await call('guide-start',{picks,index});
  if(!r?.ok)throw Error(r?.message||'Could not open the pick.');
  say(copied?'Copied '+assignee+'. Verify the cell, paste in Sheets, then use Next pick.':'Clipboard unavailable. Enter '+assignee+' in Sheets yourself.');
  }catch(e){say(e.message)}finally{busy=false;controls()}
@@ -33,7 +33,7 @@ function paint(picks){
  const box=document.createElement('input'),label=document.createElement('div'),title=x.name+' · '+date(x.date);
  box.type='checkbox';box.checked=true;box.id='pick-'+i;box.setAttribute('aria-label','Include '+title);box.onchange=controls;
  const jump=document.createElement('a'),target=guideTarget(plan,x);jump.textContent=title;jump.href=target.url;jump.target='_blank';jump.rel='noopener';
- bindCellLink(jump,assignee,()=>{const picks=chosen(),index=picks.indexOf(x);return index<0?openGuide([x]):openGuide(picks,index)});
+ bindCellLink(jump,assignee,()=>{const picks=chosen(),index=picks.indexOf(x);return index<0?openGuide([x],0):openGuide(picks,index)});
  label.append(jump,document.createTextNode(' · '+usd(x.pay)+' · rank '+x.rank));
  row.append(box,label);$('picks').append(row);
  }if(!picks.length)$('picks').textContent='No matching open choices in your ranked list.';

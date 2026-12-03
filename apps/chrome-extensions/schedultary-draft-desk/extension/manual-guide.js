@@ -26,6 +26,21 @@ export function nextGuideIndex(q,action){
  if(action==='reopen')return q.index;
  throw Error('Invalid guide action.');
 }
+export function guidePosition(picks,board,{index,previous,action}={}){
+ const row=x=>board?.[x.kind+'|'+x.date];
+ const isShift=x=>x&&row(x)?.row===x.row&&row(x).pay>0&&['open','mine','taken'].includes(row(x).status);
+ const isBlank=x=>isShift(x)&&row(x).status==='open'&&row(x).empty;
+ const next=previous?nextGuideIndex(previous,action):index??0;
+ if(!Number.isInteger(next)||next<0||next>picks.length||!previous&&next===picks.length)throw Error('Select a reviewed pick.');
+ if(previous&&action==='next'||!previous&&index==null){
+ let i=next;while(i<picks.length&&!isBlank(picks[i]))i++;
+ if(!previous&&i===picks.length)throw Error('None of these picks is still blank.');
+ return i;
+ }
+ if(!isShift(picks[next]))throw Error('This shift moved or is no longer available. Review the picks again for its current cell.');
+ if(!previous&&!isBlank(picks[next]))throw Error('This cell is no longer blank. The other pick links still work.');
+ return next;
+}
 
 export function bindGuide(root,plan){
  if(!root||!plan.googleSheet)return;
@@ -49,7 +64,8 @@ export function bindGuide(root,plan){
  const copied=await copying;
  const r=await chrome.runtime.sendMessage({type:'guide-move',action});
  if(!r?.ok)throw Error(r?.message||'Could not open that cell.');
- if(opensCell)note.textContent=copied?'Copied '+name+' to the clipboard.':'Clipboard unavailable. Enter '+name+' yourself.';
+ if(r.done)note.textContent='No more blank cells in this list.';
+ else if(opensCell)note.textContent=copied?'Copied '+name+' to the clipboard.':'Clipboard unavailable. Enter '+name+' yourself.';
  }catch(e){note.textContent=e.message;}finally{busy=false;render();}
  };
  if(queue.index>0)btn('Previous pick',move('back')).disabled=busy;

@@ -3,7 +3,7 @@ import {holidayRuleFor} from './engine.js';
 
 import {getFileToken,googleSheetClient,verifiedApply} from './turn-write.js';
 
-import {guideStorageKey,guideTarget,orderedGuide,nextGuideIndex} from './manual-guide.js';
+import {guideStorageKey,guideTarget,orderedGuide,guidePosition} from './manual-guide.js';
 
 const cadence=12500;
 let sheetJob=null;
@@ -13,7 +13,7 @@ async function refreshSheet(p,force){
  const {sheetFeed,sourceMode}=await chrome.storage.local.get(['sheetFeed','sourceMode']);
  if(sourceMode!=='sheets')return false;
  const last=sheetFeed?.checkedAt||0,now=Date.now();
- if(now-last<(force?1800:cadence))return true;
+ if(now-last<(force?(sheetFeed?.problem?0:1800):cadence))return !sheetFeed?.problem;
  try{
  const c=sheetConfig(p);
  const parts=await Promise.all(['day','neuro','us'].map(async k=>{
@@ -35,12 +35,12 @@ async function refreshSheet(p,force){
 chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true}).catch(console.error);
 const plan=fetch(chrome.runtime.getURL('local-plan.json')).then(r=>r.json());
 let serial=Promise.resolve();
-async function handle(m,sender){
+async function handle(m){
  const p=await plan;
  if(m.type==='refresh-sheet')return refreshSheet(p,m.force===true);
  if(m.type==='check-claim-auth'||m.type==='apply-turn')return claimAction(p,m);
- if(m.type==='guide-start'||m.type==='guide-move')return guideAction(p,m,sender);
- if(m.type==='sheet-jump')return sheetJump(p,m,sender);
+ if(m.type==='guide-start'||m.type==='guide-move')return guideAction(p,m);
+ if(m.type==='sheet-jump')return sheetJump(p,m);
  if(m.type==='config')return {room:p.room,draftName:p.draftName,ownerName:p.ownerName,year:Object.keys(p.goals)[0].slice(0,4)};
  const r=m.report;if(r?.room!==p.room||!r.facts)return false;
  const {board={}}=await chrome.storage.local.get('board');let changed=false;
@@ -73,43 +73,55 @@ async function claimAction(p,m){
  return result;
  }catch(e){return {ok:false,message:e.message||'Could not prepare the Google Sheets write.'}}
 }
-async function openWorkbookCell(config,url,reuseActiveTab,sender){
- const saved=(await chrome.storage.session.get('manualGuideTab')).manualGuideTab;
- let tab;
- if(saved?.sheetId===config.id&&Number.isInteger(saved.id))try{tab=await chrome.tabs.update(saved.id,{url,active:true});}catch{}
- if(!tab&&reuseActiveTab){
- const [active]=await chrome.tabs.query({active:true,currentWindow:true});
- if(Number.isInteger(active?.id)&&active.id!==sender.tab?.id)try{tab=await chrome.tabs.update(active.id,{url,active:true});}catch{}
+async function openWorkbookCell(config,url){
+ const range=new URLSearchParams(new URL(url).hash.slice(1));
+ const msg={type:'sheet-nav-go',workbook:config.id,gid:range.get('gid'),cell:range.get('range')};
+ const [local,all]=await Promise.all([chrome.tabs.query({currentWindow:true}),chrome.tabs.query({})]);
+ const ids=[...new Set([...local.filter(t=>t.active),...local,...all].map(t=>t.id).filter(Number.isInteger))];
+ const matches=await Promise.all(ids.map(id=>chrome.tabs.sendMessage(id,{type:'sheet-nav-find',workbook:config.id},{frameId:0}).catch(()=>false)));
+ for(const [i,id] of ids.entries()){
+ if(!matches[i])continue;
+ try{
+ const tab=await chrome.tabs.update(id,{active:true});
+ if(!local.some(t=>t.id===id))await chrome.windows.update(tab.windowId,{focused:true});
+ if(await chrome.tabs.sendMessage(id,msg,{frameId:0}))return;
+ }catch{}
  }
- if(!tab)tab=await chrome.tabs.create({url,active:true});
- if(Number.isInteger(tab.id))await chrome.storage.session.set({manualGuideTab:{sheetId:config.id,id:tab.id}});
+ const tab=await chrome.tabs.create({url,active:true});
+ const alignFirst=(id,change)=>{
+ if(id!==tab.id||change.status!=='complete')return;
+ cleanup();
+ chrome.tabs.sendMessage(id,{...msg,type:'sheet-nav-align'},{frameId:0}).catch(()=>{});
+ };
+ const cleanup=()=>{clearTimeout(timer);chrome.tabs.onUpdated.removeListener(alignFirst)};
+ const timer=setTimeout(cleanup,10000);chrome.tabs.onUpdated.addListener(alignFirst);
 }
-async function sheetJump(p,m,sender){
+async function sheetJump(p,m){
  try{
  const {sourceMode,sheetFeed}=await chrome.storage.local.get(['sourceMode','sheetFeed']);
  if(sourceMode!=='sheets')throw Error('Switch to Google Sheets mode first.');
  const config=sheetConfig(p),target=sheetShiftTarget(config,m.kind,m.date,sheetFeed?.board?.[m.kind+'|'+m.date]);
  if(!target)throw Error('This shift no longer has a confirmed row in the Sheets feed.');
- if(sheetFeed.problem)throw Error('The latest Sheets read failed. Refresh the sheet before jumping to a cell.');
- await openWorkbookCell(config,target.url,m.reuseActiveTab===true,sender);
+ if(sheetFeed.problem)throw Error('The latest Sheets read failed. Use Check now before jumping to a cell.');
+ await openWorkbookCell(config,target.url);
  return {ok:true};
  }catch(e){return {ok:false,message:e.message||'Could not open the spreadsheet cell.'};}
 }
-async function guideAction(p,m,sender){
+async function guideAction(p,m){
  try{
  const {sourceMode,manualPickGuide:old,sheetFeed}=await chrome.storage.local.get(['sourceMode',guideStorageKey,'sheetFeed']);
  if(sourceMode!=='sheets')throw Error('Switch to Google Sheets mode first.');
+ if(!sheetFeed?.board||sheetFeed.problem)throw Error('The latest Sheets read is unavailable. Use Check now and try again.');
  const config=sheetConfig(p),start=m.type==='guide-start';
  if(!start&&old?.sheetId!==config.id)throw Error('Start a guide from Review my picks first.');
- const picks=start?orderedGuide(p,m.picks):old.picks,index=start?(m.index??0):nextGuideIndex(old,m.action);
- if(start&&(!Number.isInteger(index)||index<0||index>=picks.length))throw Error('Select a reviewed pick.');
- if(start&&picks.some(x=>{const v=sheetFeed?.board?.[x.kind+'|'+x.date];return v?.row!==x.row||v.status!=='open'||!v.empty}))throw Error('A reviewed shift changed. Run Review my picks again.');
+ const picks=start?orderedGuide(p,m.picks):old.picks;
+ const index=guidePosition(picks,sheetFeed?.board,{index:m.index,previous:start?null:old,action:m.action});
  if(index<picks.length){
  const target=guideTarget(p,picks[index]);
- await openWorkbookCell(config,target.url,start&&m.reuseActiveTab===true,sender);
+ await openWorkbookCell(config,target.url);
  }
  await chrome.storage.local.set({[guideStorageKey]:{sheetId:config.id,picks,index}});
- return {ok:true};
+ return {ok:true,done:index===picks.length};
  }catch(e){return {ok:false,message:e.message||'Could not open the spreadsheet cell.'};}
 }
 chrome.runtime.onMessage.addListener((m,s,reply)=>{if(!['config','observed','refresh-sheet','apply-turn','check-claim-auth','guide-start','guide-move','sheet-jump'].includes(m?.type))return;
@@ -118,4 +130,4 @@ chrome.runtime.onMessage.addListener((m,s,reply)=>{if(!['config','observed','ref
  if(m.type==='guide-move'&&![chrome.runtime.getURL('desk.html'),chrome.runtime.getURL('turn.html')].includes(s.url))return;
  if(m.type==='refresh-sheet'&&!s.url?.startsWith(chrome.runtime.getURL('')))return;
  if(m.type==='observed'&&!s.tab&&!s.url?.startsWith(chrome.runtime.getURL('')))return;
- const run=serial.then(()=>handle(m,s));serial=run.catch(()=>{});run.then(reply,()=>reply(null));return true});
+ const run=serial.then(()=>handle(m));serial=run.catch(()=>{});run.then(reply,()=>reply(null));return true});

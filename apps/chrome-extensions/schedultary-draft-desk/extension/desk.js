@@ -56,7 +56,7 @@ function drawLedger(state){
  bindCellLink(label,name,async()=>{
  const copied=await copyAssignee(name);
  try{
- const result=await chrome.runtime.sendMessage({type:'sheet-jump',kind:item.kind,date:item.date,reuseActiveTab:true});
+ const result=await chrome.runtime.sendMessage({type:'sheet-jump',kind:item.kind,date:item.date});
  if(!result?.ok)throw Error(result?.message||'Could not open the cell.');
  say(copied?'Copied '+name+' to the clipboard.':'Cell opened, but the clipboard was unavailable.');
  }catch(e){say(e.message)}
@@ -70,7 +70,7 @@ function drawLedger(state){
  }));
  host.scrollTop=scroll;
 }
-function draw(){showReview(!$('turn-frame').hidden);drawSupply();const state=readState(),marks=ownership(state),sum=monthly(p,state);$('source').value=source;$('sync').textContent=source==='sheets'?'Refresh sheet':'Read board';$('source-help').textContent=source==='sheets'?'Read-only feed · edit the real workbook directly. Turn limits are not inferred from cell assignments.':'Dated picks update automatically from the visible draft. Make actual picks in Schedultary.';$('months').replaceChildren(...Object.keys(s.goals).sort().map(m=>{const n=tag('div',new Date(m+'-15T12:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+' '+money(sum[m]||0)+' / '+money(s.goals[m]));n.className='chip';return n}));$('round').textContent='Your turn '+s.round;$('undo').disabled=!h.length;$('best').replaceChildren();
+function draw(){showReview(!$('turn-frame').hidden);drawSupply();const state=readState(),marks=ownership(state),sum=monthly(p,state);$('source').value=source;$('sync').textContent=source==='sheets'?'Check now':'Read board';$('source-help').textContent=source==='sheets'?'Assignments refresh automatically about every 15 seconds. Check now is optional and never edits or reloads the workbook.':'Dated picks update automatically from the visible draft. Make actual picks in Schedultary.';$('months').replaceChildren(...Object.keys(s.goals).sort().map(m=>{const n=tag('div',new Date(m+'-15T12:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+' '+money(sum[m]||0)+' / '+money(s.goals[m]));n.className='chip';return n}));$('round').textContent='Your turn '+s.round;$('undo').disabled=!h.length;$('best').replaceChildren();
  for(const k of kinds){const a=tag('article',''),n=Object.entries(marks).filter(([id,v])=>v.round===s.round&&v.status==='mine'&&id.startsWith(k+'|')).length;a.append(tag('h3',names[k]+(source==='sheets'?'':(' · '+n+'/2'))));const rec=recommend(p,state,k);for(const x of rec.slice(0,3))a.append(row(k,x.d,x.reason,''));if(!rec.length)a.append(tag('p',n>=2?'Category filled this turn.':'No eligible ranked option. Review other dates below.'));$('best').append(a)}
  drawLedger(state);
  const k=$('kind').value,f=$('filter').value,ds=f==='rank'?s.rank[k]:Object.keys(p.slots[k]).filter(d=>!s.rank[k].includes(d)&&!marks[key(k,d)]).sort();$('rows').replaceChildren(...ds.map(d=>row(k,d,'',f)));$('rule').value=state.rule;$('soccer').value=s.soccer;

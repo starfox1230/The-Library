@@ -23,7 +23,7 @@ function shiftChip(kind,date,label,tone,stateLabel,detail,board){
  $('jump-status').textContent='';
  const copied=await copyAssignee(name);
  try{
- const r=await chrome.runtime.sendMessage({type:'sheet-jump',kind,date,reuseActiveTab:embedded});
+ const r=await chrome.runtime.sendMessage({type:'sheet-jump',kind,date});
  if(!r?.ok)throw Error(r?.message||'Could not open the spreadsheet cell.');
  $('jump-status').textContent=copied?'Copied '+name+' to the clipboard.':'Cell opened, but the clipboard was unavailable.';
  }catch(e){$('jump-status').textContent=e.message;}
