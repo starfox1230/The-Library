@@ -130,7 +130,7 @@ function status(){
  $('shift-help').hidden=source!=='sheets';sheetsStatus.render(feed,!embedded&&source==='sheets');
 }
 function poll(force=false){if(!embedded&&source==='sheets'&&!document.hidden)chrome.runtime.sendMessage({type:'refresh-sheet',force}).catch(()=>{})}
-async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.json'))).json();const saved=await chrome.storage.local.get(['desk','board','sourceMode','sheetFeed',roundPanelKey]);const defaults={rank:p.rank,goals:p.goals,mark:{},seen:{},round:1,soccer:p.soccer};
+async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.json'))).json();await chrome.runtime.sendMessage({type:'prepare-preferences'});const saved=await chrome.storage.local.get(['desk','board','sourceMode','sheetFeed',roundPanelKey]);const defaults={rank:p.rank,rankRevision:p.rankRevision,goals:p.goals,mark:{},seen:{},round:1,soccer:p.soccer};
  if(embedded){
  $('review-toggle').removeAttribute('aria-controls');$('review-toggle').removeAttribute('aria-expanded');
  $('review-toggle').onclick=()=>window.parent.postMessage({kind:'show-pick-review'},location.origin);

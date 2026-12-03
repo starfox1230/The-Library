@@ -1,5 +1,6 @@
 import {kinds,key,ownership,sameDayConflict,dateBlock,orderedRank} from './engine.js';
-import {canPair} from './turn-rules.js';
+import {canPair} from './pair.js';
+import {prioritize} from './opportunity.js';
 
 const parse=id=>{const [kind,date]=id.split('|');return {id,kind,date}};
 const clashes=(plan,x,y)=>x.date===y.date&&(x.kind===y.kind||sameDayConflict(plan,x.date,x.kind,y.kind));
@@ -22,7 +23,7 @@ function eligible(plan,s,x,marks){
  return null;
 }
 
-export function roundPlan(plan,s,saved={},length=3){
+export function roundPlan(plan,s,saved={},length=3,limits=null){
  const current=validRound(s.round)?s.round:1,marks=ownership(s),pins=saved.pins||{},assigned=saved.assigned||{};
  const orders=Object.fromEntries(kinds.map(k=>[k,orderedRank(plan,s,k)]));
  const reserved=Object.entries(pins).filter(([,r])=>validRound(r)&&r>=current).map(([id,round])=>({...parse(id),round}));
@@ -38,6 +39,7 @@ export function roundPlan(plan,s,saved={},length=3){
  for(const x of held)groups[x.kind]?.push(x);
  const candidates=reserved.filter(x=>x.round===round&&marks[x.id]?.status!=='mine'),goodPins=[];
  for(const x of candidates){
+ if(limits&&groups[x.kind].filter(y=>y.mode!=='confirmed').length>=limits[x.kind])continue;
  const why=eligible(plan,s,x,marks)||
  (mine.some(y=>clashes(plan,x,y))?'Conflicts with a confirmed shift':null)||
  (groups[x.kind].length>=2?'Both slots are filled':null)||
@@ -47,13 +49,15 @@ export function roundPlan(plan,s,saved={},length=3){
  }
  const proposed=[];
  for(let pass=0;pass<2;pass++)for(const k of kinds){
- if(groups[k].length>=2)continue;
- const index=orders[k].findIndex(d=>{
- const x={id:key(k,d),kind:k,date:d};
- return !eligible(plan,s,x,marks)&&![...mine,...before,...reserved].some(y=>clashes(plan,x,y))&&canPair(plan,s.rule,[...held,...goodPins,...proposed],x);
- });
- if(index<0)continue;
- const d=orders[k][index],x={id:key(k,d),kind:k,date:d,rank:index+1,mode:'suggested',status:roundStatus(s,{id:key(k,d)},marks)};
+ if(groups[k].length>=2||limits&&groups[k].filter(y=>y.mode!=='confirmed').length>=limits[k])continue;
+ const occupied=[...mine,...before,...reserved,...proposed],options=[];
+ for(const kind of kinds)for(const [index,date] of orders[kind].entries()){
+ const item={id:key(kind,date),kind,date,rank:index+1,mode:'suggested'};
+ if(eligible(plan,s,item,marks)||occupied.some(y=>clashes(plan,item,y)))continue;
+ item.allowed=canPair(plan,s.rule,[...held,...goodPins,...proposed],item);
+ item.status=roundStatus(s,item,marks);options.push(item);
+ }
+ const x=prioritize(plan,s,k,options,[...mine,...before,...goodPins,...proposed]);if(!x)continue;
  groups[k].splice(groups[k].findIndex(y=>y.mode.startsWith('pinned'))<0?groups[k].length:groups[k].findIndex(y=>y.mode.startsWith('pinned')),0,x);
  proposed.push(x);
  }

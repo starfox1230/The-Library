@@ -1,30 +1,24 @@
-import {key,kinds,names,sameDayConflict,holidayLimitBlocks,dateBlock,orderedRank} from './engine.js';
+import {key,kinds,names,sameDayConflict,dateBlock,orderedRank} from './engine.js';
+import {roundPlan} from './round-plan.js';
+import {canPair} from './pair.js';
+export {canPair};
 export const fileScope='https://www.googleapis.com/auth/drive.file';
 export const apiOrigin='https://sheets.googleapis.com/*';
 export const maxCount=n=>Math.max(0,Math.min(2,Number.isInteger(n)?n:0));
 
-export function canPair(p,rule,held,x){
- const duplicate=held.some(a=>a.kind===x.kind&&a.date===x.date);
- if(duplicate||held.some(a=>a.date===x.date&&sameDayConflict(p,x.date,a.kind,x.kind)))return false;
- return !holidayLimitBlocks(p,rule,held,x);
-}
 export function fromBoard(id,v){
  const [kind,date]=id.split('|');
  return {id,kind,date,pay:v.pay,row:v.row};
 }
-export function proposedTurn(p,s,board,limits){
- const mine=Object.entries(board).filter(([,v])=>v.status==='mine').map(([id,v])=>({...fromBoard(id,v),round:v.round}));
- const held=mine.filter(x=>x.round&&x.round===s.round);
- const picked=[],counts={};const max=k=>Math.min(maxCount(limits[k]),2-held.filter(x=>x.kind===k).length);
- for(let depth=0;depth<2;depth++)for(const kind of kinds){
- if(depth>=max(kind))continue;
- const order=orderedRank(p,s,kind);
- for(const date of order){
- const id=key(kind,date),v=board[id];if(v?.status!=='open'||!v.empty||!p.slots[kind]?.[date]||dateBlock(p,date)||!Number.isInteger(v.row))continue;
- const x={...fromBoard(id,v),name:names[kind],rank:order.indexOf(date)+1};
- if(!canPair(p,s.rule,[...held,...picked],x)||mine.some(a=>a.date===date&&(a.kind===kind||sameDayConflict(p,date,a.kind,kind))))continue;
- picked.push(x);counts[kind]=(counts[kind]||0)+1;break;
- }}
+export function proposedTurn(p,s,board,limits,saved={}){
+ const caps=Object.fromEntries(kinds.map(k=>[k,maxCount(limits[k])]));
+ const groups=roundPlan(p,{...s,board,sheetMode:true,mark:{},seen:{}},saved,1,caps).rounds[0].groups;
+ const picked=[],counts={};
+ for(let i=0;i<2;i++)for(const k of kinds){
+ const x=groups[k].filter(y=>['suggested','pinned'].includes(y.mode))[i];if(!x||i>=caps[k])continue;
+ picked.push({...fromBoard(x.id,board[x.id]),name:names[k],rank:x.rank||orderedRank(p,s,k).indexOf(x.date)+1});
+ counts[k]=(counts[k]||0)+1;
+ }
  return {picked,counts};
 }
 

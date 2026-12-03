@@ -47,7 +47,7 @@ async function review(){
  if(sourceMode!=='sheets'||sheetFeed?.problem||!sheetFeed?.board||Date.now()-sheetFeed.observedAt>10000)throw Error('The workbook read is not current. Review again.');
  const s={rank:plan.rank,round:1,...desk,rule:holidayRuleFor(desk)};
  reviewRound=s.round;
- preview=proposedTurn(plan,s,sheetState(s,sheetFeed,draftRoundPlans?.sheets?.assigned).board,Object.fromEntries(kinds.map(k=>[k,+$(k).value]))).picked;
+ preview=proposedTurn(plan,s,sheetState(s,sheetFeed,draftRoundPlans?.sheets?.assigned).board,Object.fromEntries(kinds.map(k=>[k,+$(k).value])),draftRoundPlans?.sheets).picked;
  $('turn-info').textContent='Local turn '+reviewRound+' · '+holidayRuleLabel[s.rule];
  paint(preview);say('Review is based on the latest Sheets read. Links are available even without write access.');
  }catch(e){say(e.message)}finally{busy=false;controls()}
@@ -63,6 +63,7 @@ async function apply(){
  finally{busy=false;controls()}
 }
 async function start(){
+ await chrome.runtime.sendMessage({type:'prepare-preferences'});
  for(const label of document.querySelectorAll('[data-shift-name]'))label.textContent=names[label.dataset.shiftName];
  if(embedded){
  document.body.classList.add('review-embedded');

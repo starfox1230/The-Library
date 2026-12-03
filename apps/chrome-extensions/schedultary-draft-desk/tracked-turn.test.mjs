@@ -40,6 +40,9 @@ test('manual Sheets turn counts only new assignments, even off-list, and survive
  assert.equal(db.sheetFeed.activeTurn,null);assert.equal(db.sheetFeed.finishedTurn,2);
  assert.equal(db.sheetFeed.board['us|2030-01-06'].round,2);
  owners['1|6']='Example';await tick();assert.equal(db.sheetFeed.board['neuro|2030-01-07'].round,null);
- db.desk.round=3;assert.equal(await boundary('start',3),true);assert.equal(db.sheetFeed.board['us|2030-01-06'].round,2);
+ fail=true;assert.equal(await boundary('next'),false);assert.equal(db.desk.round,2);assert.equal(db.sheetFeed.finishedTurn,2);
+ fail=false;db.sheetFeed.checkedAt-=120000;
+ assert.equal(await boundary('next'),true);assert.equal(db.desk.round,3);assert.equal(db.sheetFeed.activeTurn,3);
+ assert.equal(await boundary('next'),false);assert.equal(db.sheetFeed.board['us|2030-01-06'].round,2);
  }finally{globalThis.fetch=oldFetch;globalThis.chrome=oldChrome}
 });

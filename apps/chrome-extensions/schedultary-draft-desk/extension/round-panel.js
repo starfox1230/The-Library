@@ -1,5 +1,6 @@
 import {kinds,names,key,ownership} from './engine.js';
 import {roundPlan,roundStatus,pinPreview} from './round-plan.js';
+import {turnAction} from './turn-control.js';
 
 export const roundPanelKey='draftRoundPlans';
 const dateText=d=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
@@ -10,14 +11,14 @@ const cash=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',max
 export function bindRoundPanel({panel,workbench,toggle,showDate,openSource,changeRound}){
  const $=id=>panel.querySelector('#'+id),roundsHost=$('plan-rounds'),status=$('plan-message'),composer=$('plan-composer');
  let input,active=false,filter='day',length=3,rankOpen=false,extraOpen=false,candidate=null,roundForPin=null,lastSuggestions=new Map();
- const opened=new Set();
+ const opened=new Set(),explanations=new Set();
  let trackingBusy=false;
  $('turn-track').onclick=async()=>{
  if(trackingBusy||input.source!=='sheets')return;
- const round=input.current,action=input.state.activeTurn?'finish':'start';trackingBusy=true;render();
+ const round=input.current,{action}=turnAction(input.state,round);trackingBusy=true;render();
  try{
  if(!await chrome.runtime.sendMessage({type:'sheet-turn',action,round}))throw Error('Turn not changed. Check the Sheets connection and local round, then try again.');
- status.textContent=action==='start'?'Tracking new assignments from this Sheets read.':'Tracking finished. Advance when it is your turn again.';
+ status.textContent=action==='finish'?'Finished. Start your next turn when the snake returns to you.':'Tracking new assignments from this Sheets read.';
  }catch(e){status.textContent=e.message}finally{trackingBusy=false;render()}
  };
  function visible(open){
@@ -49,10 +50,16 @@ export function bindRoundPanel({panel,workbench,toggle,showDate,openSource,chang
  }
  function line(x,round){
  const row=node('div','','plan-pick');row.dataset.pickId=x.id;row.dataset.state=x.mode;
- const main=node('div','','plan-pick-main'),text=dateText(x.date),stateText=x.mode==='confirmed'?'Confirmed'+(x.attributed?' · local round':''):x.mode==='pinnedBlocked'?'Pinned · '+x.why:x.mode==='pinned'?'Pinned':'Suggested · #'+x.rank+(x.status==='Unverified'?' · unverified':'');
+ const main=node('div','','plan-pick-main'),text=dateText(x.date),stateText=x.mode==='confirmed'?'Confirmed'+(x.attributed?' · local round':''):x.mode==='pinnedBlocked'?'Pinned · '+x.why:x.mode==='pinned'?'Pinned':'Suggested'+(x.status==='Unverified'?' · unverified':'');
  const pay=input.state.board?.[x.id]?.pay??input.plan.slots[x.kind]?.[x.date];
  main.append(btn(text,()=>showDate(x.date,x.kind),'plan-date'),node('small',stateText+(Number.isFinite(pay)?' · '+cash(pay):'')));
  const actions=node('div','','plan-pick-actions');actions.append(sourceAction(x));
+ if(x.mode==='suggested'&&x.reason){
+ const id=round+'|'+x.id,why=node('details','','pick-why');why.open=explanations.has(id);
+ why.append(node('summary','Why this pick?'),node('small',x.reason+' Accounts for confirmed and already-planned picks in this preview.'));
+ why.ontoggle=()=>{if(why.isConnected){if(why.open)explanations.add(id);else explanations.delete(id)}};
+ actions.append(why);
+ }
  if(x.mode.startsWith('pinned'))actions.append(btn('Unpin',()=>{const pins={...(input.saved.pins||{})};delete pins[x.id];save({...input.saved,pins})},'plan-link'));
  if(!round)actions.append(btn('Count in this round',()=>save({...input.saved,assigned:{...(input.saved.assigned||{}),[x.id]:input.current}}),'plan-link'));
  else if(x.mode==='confirmed'&&input.saved.assigned?.[x.id])actions.append(btn('Clear local round',()=>{const assigned={...input.saved.assigned};delete assigned[x.id];save({...input.saved,assigned})},'plan-link'));
@@ -90,12 +97,13 @@ export function bindRoundPanel({panel,workbench,toggle,showDate,openSource,chang
  const {plan,state,saved,current,source}=input,result=roundPlan(plan,state,saved,length);input.result=result;
  $('plan-round-count').textContent='Local round '+current;
  const sheets=source==='sheets',inTurn=sheets&&state.activeTurn===current,finished=sheets&&state.finishedTurn===current;
+ $('plan-earlier').hidden=$('plan-next').hidden=sheets;
  $('plan-earlier').disabled=current<=1||inTurn||trackingBusy;$('plan-next').disabled=inTurn||trackingBusy;$('plan-more').disabled=length>=24;
  $('plan-source-note').textContent=sheets?(state.sheetProblem?'Sheets read failed. Counts reflect the last successful read.':'Start before entering your name. Wait for your last pick to appear before finishing.'):'Schedultary counts assignments with a recorded round. Place undated-round assignments manually below.';
  $('turn-phase').textContent=inTurn?'Your turn is in progress':finished?'Turn finished':sheets?'Not tracking a turn':'Confirmed this round';
  $('turn-phase').parentElement.dataset.active=String(inTurn);
  $('turn-track').hidden=!sheets;$('turn-track').disabled=trackingBusy;
- $('turn-track').textContent=trackingBusy?'Checking Sheets…':inTurn?'Finish my turn':finished?'Resume this turn':'Start my turn';
+ $('turn-track').textContent=trackingBusy?'Checking Sheets…':turnAction(state,current).label;
  $('turn-counts').replaceChildren(...kinds.map(k=>{
  const n=result.rounds[0].groups[k].filter(x=>x.mode==='confirmed').length,chip=node('span',names[k]+' '+n+'/2 · '+(n>2?'over limit':n===2?'full':(2-n)+' left'));chip.dataset.full=String(n===2);return chip;
  }));
