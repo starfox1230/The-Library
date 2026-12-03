@@ -80,10 +80,10 @@ export function sheetState(s,feed){
  return {...s,board:feed?.board||{},mark:{},seen:{},sheetMode:true};
 }
 export function sheetLabel(feed){
- if(!feed?.checkedAt)return 'Google Sheets · waiting for first read';
+ if(!feed?.checkedAt)return 'Sheets · waiting for first read';
  const time=new Date(feed.checkedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'});
- if(feed.problem)return feed.observedAt?'Google Sheets read failed · showing last good read at '+new Date(feed.observedAt).toLocaleTimeString():'Google Sheets read failed · no verified availability';
- return 'Google Sheets · checked '+time+' · '+Object.keys(feed.board||{}).length+' dated rows';
+ if(feed.problem)return feed.observedAt?'Read failed · showing last good read at '+new Date(feed.observedAt).toLocaleTimeString():'Sheets read failed · no verified availability';
+ return 'Last checked: '+time;
 }
 
 export function sheetFailure(previous,now=Date.now(),retryAt=0){

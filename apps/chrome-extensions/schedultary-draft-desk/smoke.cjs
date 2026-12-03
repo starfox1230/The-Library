@@ -81,6 +81,24 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await cal.locator('#source').selectOption('sheets');
  await cal.waitForFunction(()=>/checked|read failed/.test(document.querySelector('#sync-state').textContent),null,{timeout:24000});
  assert.match(await page.locator('#source-help').textContent(),/Checks about every 5 seconds/);
+ const assertSticky=async view=>{
+ const bar=view.locator('#sheet-status'),check=bar.getByRole('button',{name:'Check now'});
+ await view.setViewportSize({width:335,height:600});
+ await view.evaluate(()=>window.scrollTo(0,1000));
+ await view.waitForFunction(()=>scrollY>100&&Math.abs(document.getElementById('sheet-status').getBoundingClientRect().top)<1);
+ assert(await check.isVisible());
+ assert.match(await bar.locator('#sync-state').innerText(),/^Last checked:/);
+ assert(await bar.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+ await check.click();
+ await check.waitFor();
+ assert(await check.isEnabled());
+ };
+ await assertSticky(page);
+ await page.evaluate(()=>window.scrollTo(0,0));
+ await cal.locator('#month').selectOption('all');
+ await assertSticky(cal);
+ await cal.evaluate(()=>window.scrollTo(0,0));
+ assert(await calendarInDesk.locator('#sheet-status').isHidden(),'The calendar iframe does not duplicate the sticky sidebar control');
  const {sheetFeed:f,board:other}=await sw.evaluate(()=>chrome.storage.local.get(['sheetFeed','board']));
  assert.ok(!f.problem,'Google Sheets read failed in Chrome');assert.ok(Object.keys(f.board).length>350);
  await page.waitForFunction(()=>document.getElementById('ledger-help').textContent.startsWith('From the latest Sheets read.'));
@@ -91,7 +109,7 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  assert.equal(await ledger.locator('.ledger-month .row').count(),Object.entries(f.board).filter(([id,v])=>id.startsWith('us|')&&(v.status==='mine'||v.status==='taken')).length);
  await page.locator('#ledger-kind').selectOption('all');
  await page.locator('#ledger-owner').selectOption('mine');
- assert.equal(other[calKey]?.status,'mine');assert.match(await cal.locator('#sync-state').innerText(),/Google Sheets · checked/);
+ assert.equal(other[calKey]?.status,'mine');assert.match(await cal.locator('#sync-state').innerText(),/^Last checked:/);
  const turn=await ctx.newPage();await turn.goto('chrome-extension://'+id+'/turn.html');
  await turn.locator('#picks .row').first().waitFor();
  assert.ok(await turn.locator('#picks .row').count()<=6);assert(await turn.locator('#apply').isDisabled());
@@ -226,11 +244,12 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await probe.close();
  console.log('Sidebar review and calendar cell navigation passed: automatic clipboard copy, hover, keyboard, exact ranges, tab reuse, and unchanged queue.');
  await turn.close();await cal.bringToFront();
- const initialStatus=await cal.locator('#sync-state').innerText();await cal.waitForFunction(first=>document.querySelector('#sync-state').textContent!==first,initialStatus,{timeout:25000});assert.match(await cal.locator('#sync-state').innerText(),/Google Sheets · checked/);
+ const initialStatus=await cal.locator('#sync-state').innerText();await cal.waitForFunction(first=>document.querySelector('#sync-state').textContent!==first,initialStatus,{timeout:25000});assert.match(await cal.locator('#sync-state').innerText(),/^Last checked:/);
  await cal.locator('#source').selectOption('schedultary');
  await cal.locator('#month').selectOption(calDate.slice(0,7));await cal.locator('#type').selectOption('neuro');
  await marker.waitFor();assert.equal(await marker.innerText(),'N PM blocked');
  assert.equal(await cal.locator('.shift-link').count(),0);
+ assert(await cal.locator('#sheet-status').isHidden(),'Check now only appears in Sheets mode');
  console.log('Real workbook read in Chrome through the read-only feed, automatic recheck and separate mode verified.');
 }
 }finally{await ctx.close()}})().catch(e=>{console.error(e);process.exitCode=1});
