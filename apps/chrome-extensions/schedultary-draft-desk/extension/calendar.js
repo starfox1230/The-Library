@@ -1,4 +1,4 @@
-import {key,kinds,names,ownership,monthlyAssignments} from './engine.js';
+import {key,kinds,names,ownership,monthlyAssignments,holidayRuleFor} from './engine.js';
 import {calendarSlot} from './fit.js';
 import {sheetConfig,sheetState,sheetLabel,sheetShiftTarget} from './sheet-feed.js';
 import {bindCellLink,copyAssignee} from './cell-clipboard.js';
@@ -23,7 +23,7 @@ function shiftChip(kind,date,label,tone,stateLabel,detail,board){
  $('jump-status').textContent='';
  const copied=await copyAssignee(name);
  try{
- const r=await chrome.runtime.sendMessage({type:'calendar-jump',kind,date,reuseActiveTab:embedded});
+ const r=await chrome.runtime.sendMessage({type:'sheet-jump',kind,date,reuseActiveTab:embedded});
  if(!r?.ok)throw Error(r?.message||'Could not open the spreadsheet cell.');
  $('jump-status').textContent=copied?'Copied '+name+' to the clipboard.':'Cell opened, but the clipboard was unavailable.';
  }catch(e){$('jump-status').textContent=e.message;}
@@ -63,7 +63,7 @@ function drawDetail(detail,state,marks,chosen){
  if(pick){if(p.dateNotes?.[pick])detail.append(el('p',p.dateNotes[pick].label));for(const k of chosen){const v=calendarSlot(p,state,k,pick,marks);if(v.tone==='absent')continue;const line=el('p','');line.append(el('i',names[k]+' · '+v.label));line.append(document.createTextNode(' '+v.detail));if(!v.conflict)line.append(document.createTextNode(' '+v.evidence+(v.pay!=null?' · $'+v.pay.toLocaleString():'')));detail.append(line)}}
 }
 function draw(){
- const state=source==='sheets'?sheetState(s,feed):s,marks=ownership(state),chosen=type==='all'?kinds:[type],all=month==='all';
+ const prefs={...s,rule:holidayRuleFor(s)},state=source==='sheets'?sheetState(prefs,feed):prefs,marks=ownership(state),chosen=type==='all'?kinds:[type],all=month==='all';
  $('source').value=source;status();$('prev').disabled=all||month===months[0];$('next').disabled=all||month===months.at(-1);$('month').value=month;$('type').value=type;
  const detail=$('detail'),y=window.scrollY,active=document.activeElement,focused=active?.closest('.day')?.dataset.date,focusedKind=active?.dataset.kind;
  const totals=monthlyAssignments(p,state,marks);
@@ -77,7 +77,7 @@ function draw(){
 }
 function status(){$('turn-link').hidden=source!=='sheets';$('shift-help').hidden=source!=='sheets';$('sync-state').textContent=source==='sheets'?sheetLabel(feed):'Schedultary · last visible draft observations'}
 function poll(force=false){if(!embedded&&source==='sheets'&&!document.hidden)chrome.runtime.sendMessage({type:'refresh-sheet',force}).catch(()=>{})}
-async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.json'))).json();const saved=await chrome.storage.local.get(['desk','board','sourceMode','sheetFeed']);const defaults={rank:p.rank,goals:p.goals,mark:{},seen:{},round:1,rule:'date',soccer:p.soccer};
+async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.json'))).json();const saved=await chrome.storage.local.get(['desk','board','sourceMode','sheetFeed']);const defaults={rank:p.rank,goals:p.goals,mark:{},seen:{},round:1,soccer:p.soccer};
  try{config=sheetConfig(p)}catch{} // An unconfigured workbook must not affect Schedultary mode.
  source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;
  s={...defaults,...saved.desk,board:saved.board||{}};months=Object.keys(s.goals).sort();month=months[0];type=embedded?'neuro':'all';

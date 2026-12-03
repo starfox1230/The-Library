@@ -13,6 +13,8 @@ const ser=rr=>rr.map(r=>r.map(c=>'"'+c+'"').join(',')).join('\r\n'), parse=()=>p
 let board=parse();assert.equal(board['us|2027-01-04'].status,'mine');assert.equal(board['us|2027-01-05'].status,'mine');assert.equal(board['us|2027-01-06'].status,'taken');assert.equal(board['us|2027-01-07'].status,'open');assert.equal(board['us|2027-01-08'].status,'unavailable');assert.equal(board['us|2027-06-30'].status,'open');
 const state=sheetState({board:{},mark:{'us|2027-01-07':{status:'mine'}},seen:{}},{board});
 const target=d=>sheetShiftTarget(s,'us',d,board['us|'+d]);
+assert.equal(board['us|2027-01-06'].assignee,'Someone Else');
+assert.equal(board['us|2027-01-07'].assignee,undefined);
 for(let i=4;i<=7;i++)assert.deepEqual(target('2027-01-0'+i),{cell:'D'+(i-1),url:'https://docs.google.com/spreadsheets/d/'+s.id+'/edit#gid=11&range=D'+(i-1)});
 assert.equal(target('2027-01-08'),null);assert.equal(target('2027-01-03'),null);
 assert.equal(sheetShiftTarget(s,'day','2027-01-04',{status:'open',row:0,pay:100}),null);

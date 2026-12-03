@@ -1,4 +1,4 @@
-import {key,kinds,names,sameDayConflict} from './engine.js';
+import {key,kinds,names,sameDayConflict,holidayLimitBlocks} from './engine.js';
 export const fileScope='https://www.googleapis.com/auth/drive.file';
 export const apiOrigin='https://sheets.googleapis.com/*';
 export const maxCount=n=>Math.max(0,Math.min(2,Number.isInteger(n)?n:0));
@@ -6,8 +6,7 @@ export const maxCount=n=>Math.max(0,Math.min(2,Number.isInteger(n)?n:0));
 export function canPair(p,rule,held,x){
  const duplicate=held.some(a=>a.kind===x.kind&&a.date===x.date);
  if(duplicate||held.some(a=>a.date===x.date&&sameDayConflict(p,x.date,a.kind,x.kind)))return false;
- if(!p.holidays.includes(x.date))return true;
- return !held.some(a=>p.holidays.includes(a.date)&&(rule==='shift'||rule==='date'&&a.date!==x.date||rule==='day'&&a.kind==='day'&&x.kind==='day'));
+ return !holidayLimitBlocks(p,rule,held,x);
 }
 export function fromBoard(id,v){
  const [kind,date]=id.split('|');

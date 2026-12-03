@@ -18,6 +18,10 @@ await mock.evaluate(({draft,owner,stamp})=>{
 },{draft:p.draftName,owner:p.ownerName,stamp});
 const stored=status=>page.waitForFunction(async({k,status})=>(await chrome.storage.local.get('board')).board?.[k]?.status===status,{k,status},{timeout:9000});
 await stored('mine');await page.waitForFunction(()=>document.querySelector('#best').innerText.includes('US PM · 1/2'));
+ const ledger=page.locator('#draft-ledger');await ledger.locator('summary').click();
+ assert.match(await ledger.locator('#ledger-total').innerText(),/^1 shift · US PM 1/);
+ assert.match(await ledger.locator('.ledger-month .row').innerText(),/Yours.*Round 2/);
+ assert.equal(await page.locator('#rule').inputValue(),'day');
 await mock.locator('li').evaluate((n,stamp)=>n.textContent='Example Resident picked US PM, '+stamp+' · Round 2',stamp);
 await stored('taken');await page.waitForFunction(()=>document.querySelector('#best').innerText.includes('US PM · 0/2'));
 assert.equal(await page.locator('#supply .supply').count(),Object.keys(p.goals).length);
@@ -69,6 +73,14 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await cal.waitForFunction(()=>/checked|read failed/.test(document.querySelector('#sync-state').textContent),null,{timeout:24000});
  const {sheetFeed:f,board:other}=await sw.evaluate(()=>chrome.storage.local.get(['sheetFeed','board']));
  assert.ok(!f.problem,'Google Sheets read failed in Chrome');assert.ok(Object.keys(f.board).length>350);
+ await page.waitForFunction(()=>document.getElementById('ledger-help').textContent.startsWith('From the latest Sheets read.'));
+ assert.equal(await ledger.locator('.ledger-month .row').count(),Object.values(f.board).filter(v=>v.status==='mine').length);
+ await page.locator('#ledger-owner').selectOption('all');
+ assert.equal(await ledger.locator('.ledger-month .row').count(),Object.values(f.board).filter(v=>v.status==='mine'||v.status==='taken').length);
+ await page.locator('#ledger-kind').selectOption('us');
+ assert.equal(await ledger.locator('.ledger-month .row').count(),Object.entries(f.board).filter(([id,v])=>id.startsWith('us|')&&(v.status==='mine'||v.status==='taken')).length);
+ await page.locator('#ledger-kind').selectOption('all');
+ await page.locator('#ledger-owner').selectOption('mine');
  assert.equal(other[calKey]?.status,'mine');assert.match(await cal.locator('#sync-state').innerText(),/Google Sheets · checked/);
  const turn=await ctx.newPage();await turn.goto('chrome-extension://'+id+'/turn.html');
  await turn.locator('#picks .row').first().waitFor();
@@ -169,6 +181,12 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  const compactTarget=await compactShift.getAttribute('href');
  await page.bringToFront();
  await compactShift.click();await activeBook.waitForURL(compactTarget);
+ await pasteName();
+ await page.locator('#ledger-owner').selectOption('all');
+ const ledgerLink=ledger.locator('.ledger-month .row a').first();
+ const ledgerTarget=await ledgerLink.getAttribute('href');
+ await page.bringToFront();
+ await ledgerLink.click();await activeBook.waitForURL(ledgerTarget);
  await pasteName();
  assert.equal(ctx.pages().length,activeCount,'Both calendar views reuse the workbook tab');
  await activeBook.close();

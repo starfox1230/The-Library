@@ -1,4 +1,4 @@
-import {key,kinds,names,ownership,sameDayConflict} from './engine.js';
+import {key,kinds,names,ownership,sameDayConflict,holidayLimitBlocks} from './engine.js';
 
 // Personal fit is separate from live availability and month urgency.
 export function calendarSlot(p,s,k,d,marks=ownership(s)){
@@ -18,8 +18,8 @@ export function calendarSlot(p,s,k,d,marks=ownership(s)){
  const other=kinds.find(o=>marks[key(o,d)]?.status==='mine'&&sameDayConflict(p,d,k,o));
  if(other)return {...make('blocked','Blocked','You already hold '+names[other]+' that day.'),conflict:true};
  const turn=Object.entries(marks).filter(([,v])=>v.status==='mine'&&v.round===s.round).map(([id])=>id);
- const held=turn.map(x=>x.split('|')[1]).filter(x=>p.holidays.includes(x));
- if(turn.filter(x=>x.startsWith(k+'|')).length>=2||holiday&&held.length&&(s.rule==='shift'||s.rule==='date'&&!held.includes(d)||s.rule==='day'&&k==='day'&&turn.some(x=>x.startsWith('day|')&&p.holidays.includes(x.split('|')[1]))))return make('wait','Next turn','Your current round limit applies. This is not a permanent conflict.');
+ const held=turn.map(id=>{const [kind,date]=id.split('|');return {kind,date}});
+ if(turn.filter(x=>x.startsWith(k+'|')).length>=2||holidayLimitBlocks(p,s.rule,held,{kind:k,date:d}))return make('wait','Next turn','Your current round limit applies. This is not a permanent conflict.');
  if(note?.preferOff)return make('caution','Birthday','Prefer to keep this date free; it is not a hard block.');
  const practice=(w===1||w===2)&&s.soccer&&d>=s.soccer&&!p.block.includes(d);
  const laterThu=w===4&&+d.slice(-2)>14, outside=p.block.some(x=>x.slice(0,7)===d.slice(0,7))&&!p.block.includes(d);

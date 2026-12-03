@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {proposedTurn,checkTurn,canPair} from './extension/turn-rules.js';
+import {holidayRuleFor} from './extension/engine.js';
 import {parseGrid,writeBatch,verifiedApply,googleSheetClient} from './extension/turn-write.js';
 
 const dates=['2027-01-04','2027-01-05','2027-01-06'],[a,b,c]=dates;
@@ -22,6 +23,15 @@ assert.deepEqual(picked.map(x=>x.id),['day|'+a,'neuro|'+c,'us|'+a]);
 assert.deepEqual(checkTurn(p,'date',board,picked).map(x=>x.id),picked.map(x=>x.id));
 assert.equal(canPair(p,'date',[{kind:'day',date:b}],{kind:'us',date:b}),true);
 assert.equal(canPair(p,'date',[{kind:'day',date:b}],{kind:'us',date:c}),false);
+assert.equal(holidayRuleFor({rule:'date'}),'day');
+assert.equal(holidayRuleFor({rule:'shift',holidayRuleOverride:true}),'shift');
+assert.equal(canPair(p,'day',[{kind:'day',date:b}],{kind:'day',date:c}),false);
+assert.equal(canPair(p,'day',[{kind:'day',date:b}],{kind:'us',date:c}),true);
+assert.equal(canPair(p,'day',[{kind:'us',date:b}],{kind:'us',date:c}),true);
+assert.equal(canPair(p,'day',[{kind:'us',date:b}],{kind:'day',date:c}),true);
+assert.equal(canPair(p,'day',[{kind:'us',date:b}],{kind:'neuro',date:b}),false);
+const updated=proposedTurn(p,{rank:{...p.rank,day:[b,c],us:[b,c],neuro:[]},rule:holidayRuleFor(s)},board,{day:2,us:2,neuro:0}).picked;
+assert.deepEqual(updated.map(x=>x.id),['day|'+b,'us|'+b,'us|'+c]);
 const request=writeBatch(p.googleSheet,picked);
 assert(request.requests.every(x=>x.updateCells.fields==='userEnteredValue'&&x.updateCells.range.startColumnIndex===3&&x.updateCells.range.endColumnIndex===4&&x.updateCells.rows.length===1));
 assert.equal(request.requests[0].updateCells.rows[0].values[0].userEnteredValue.stringValue,'Jones');

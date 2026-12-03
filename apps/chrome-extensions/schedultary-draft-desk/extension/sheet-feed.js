@@ -53,6 +53,7 @@ export function parseRows(rows,k,s,ownerName){
  const id=k+'|'+d;
  if(out[id])throw Error('Duplicate dated row in '+k);
  out[id]={status,pay,source:'Google Sheets',round:null,row:i+2,empty:!who};
+ if(status==='mine'||status==='taken')out[id].assignee=String(owner).trim();
  }
  const count=Object.keys(out).length;
  if(count<({day:30,neuro:80,us:120})[k]||blankPay===count)throw Error('Too few valid rows in '+k);
