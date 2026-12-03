@@ -1,5 +1,6 @@
 import {kinds,names} from './engine.js';
 import {sheetConfig} from './sheet-feed.js';
+import {bindGuide,guideTarget} from './manual-guide.js';
 import {proposedTurn} from './turn-rules.js';
 import {apiOrigin,oauthConfigured,getFileToken} from './turn-write.js';
 const $=id=>document.getElementById(id), say=t=>$('progress').textContent=t, call=(type,args={})=>chrome.runtime.sendMessage({type,...args});
@@ -8,7 +9,7 @@ const date=d=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{weekday:'short',
 let plan,config,preview=[],reviewRound,authorized=false,busy=false;
 const chosen=()=>preview.filter((_,i)=>$('pick-'+i)?.checked);
 function controls(){
- $('review').disabled=busy;$('connect').disabled=busy;
+ $('start-guide').disabled=busy||!chosen().length;$('review').disabled=busy;$('connect').disabled=busy;
  $('apply').disabled=busy||!authorized||!$('my-turn').checked||!chosen().length;
  $('total').textContent=chosen().length+' selected · '+usd(chosen().reduce((v,x)=>v+x.pay,0))+' gross';
 }
@@ -18,7 +19,7 @@ function paint(picks){
  for(const [i,x] of picks.entries()){
  const row=document.createElement('div');row.className='row bar';const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=true;box.id='pick-'+i;
  label.append(box,document.createTextNode(' '+x.name+' · '+date(x.date)+' · '+usd(x.pay)+' · rank '+x.rank));box.onchange=controls;
- const jump=document.createElement('a');jump.textContent=(config.tabNames?.[x.kind]||x.kind)+'!D'+x.row;jump.href=$('sheet-link').href+'#gid='+config.tabs[x.kind]+'&range=D'+x.row;jump.target='_blank';jump.rel='noopener';
+ const jump=document.createElement('a'),target=guideTarget(plan,x);jump.textContent=target.tab+'!'+target.cell;jump.href=target.url;jump.target='_blank';jump.rel='noopener';
  row.append(label,jump);$('picks').append(row);
  }if(!picks.length)$('picks').textContent='No matching open choices in your ranked list.';
 }
@@ -52,6 +53,8 @@ async function start(){
  $('claim-name').value=config.claimName||plan.ownerName;
  $('turn-info').textContent=plan.draftName+' · '+$('claim-name').value;
  $('copy').onclick=()=>navigator.clipboard.writeText($('claim-name').value).then(()=>say('Assignee name copied.'),()=>{$('claim-name').select();say('Press Ctrl+C to copy the assignee name.')});
+ bindGuide($('manual-guide'),plan);
+ $('start-guide').onclick=async()=>{busy=true;controls();try{const r=await call('guide-start',{picks:chosen()});if(!r?.ok)throw Error(r?.message||'Could not start guided picks.');say('First cell opened. Use Next pick after entering your name.');}catch(e){say(e.message)}finally{busy=false;controls()}};
  $('review').onclick=review;$('apply').onclick=apply;$('my-turn').onchange=controls;
  $('connect').hidden=!oauthConfigured();
  authText(oauthConfigured()?'Connect Google Sheets to authorize writes to the chosen workbook.':'Write access not connected. The review and exact cell links are ready to use.');

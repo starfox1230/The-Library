@@ -1,4 +1,4 @@
-import {key,kinds,names,ownership} from './engine.js';
+import {key,kinds,names,ownership,monthlyAssignments} from './engine.js';
 import {calendarSlot} from './fit.js';
 import {sheetState,sheetLabel} from './sheet-feed.js';
 const $=id=>document.getElementById(id), el=(t,v,c)=>{const n=document.createElement(t);n.textContent=v;if(c)n.className=c;return n};
@@ -6,10 +6,16 @@ const dt=d=>new Date(d+'T12:00Z'),fmt=(d,options)=>dt(d).toLocaleDateString('en-
 const monthName=m=>fmt(m+'-01',{month:'long',year:'numeric'});
 const short={day:'USD',neuro:'NPM',us:'USPM'};
 const conflictLabel={day:'US Day blocked',neuro:'Neuro blocked',us:'US PM blocked'};
+const payFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2});
+const countName={neuro:'Neuro PM',us:'US PM',day:'US Day'};
 let p,s,month,type,pick,months,source='schedultary',feed;const embedded=window.parent!==window;
-function monthGrid(m,state,marks,chosen){
+function monthGrid(m,state,marks,chosen,total){
  const monthDate=dt(m+'-01'),start=monthDate.getUTCDay(),len=new Date(Date.UTC(monthDate.getUTCFullYear(),monthDate.getUTCMonth()+1,0)).getUTCDate();
- const page=el('section','','calendar-month'),title=el('h2',monthName(m)),grid=el('div','','month-grid');
+ const page=el('section','','calendar-month'),title=el('h2',monthName(m)),grid=el('div','','month-grid'),heading=el('div','','month-heading');
+ const summary=el('div','','month-totals'),amount=el('span',payFormat.format(total?.pay??0),'month-pay');
+ amount.setAttribute('aria-label','Assigned gross pay: '+amount.textContent);summary.append(amount);
+ for(const k of ['neuro','us','day'])if(total?.counts[k])summary.append(el('span',countName[k]+' '+total.counts[k],'month-count'));
+ heading.append(title,summary);
  page.dataset.month=m;title.id='heading-'+m;page.setAttribute('aria-labelledby',title.id);
  const nodes='Sun Mon Tue Wed Thu Fri Sat'.split(' ').map(w=>el('div',w,'weekday'));for(let i=0;i<start;i++)nodes.push(el('div',''));
  for(let n=1;n<=len;n++){
@@ -25,7 +31,7 @@ function monthGrid(m,state,marks,chosen){
  const descriptions=[...hiddenOwned.map(k=>names[k]+' Yours'),...summary];if(note)descriptions.push(note.label);
  btn.setAttribute('aria-label',[fmt(d,{month:'long',day:'numeric'}),...descriptions].join('. '));
  btn.onclick=()=>{if(pick)$('calendar').querySelector('[data-date="'+pick+'"]')?.setAttribute('aria-pressed','false');pick=d;btn.setAttribute('aria-pressed','true');drawDetail($('detail'),state,marks,chosen)};nodes.push(btn)
- }grid.append(...nodes);page.append(title,grid);return page;
+ }grid.append(...nodes);page.append(heading,grid);return page;
 }
 function drawDetail(detail,state,marks,chosen){
  const host=month==='all'&&pick?$('calendar').querySelector('[data-month="'+pick.slice(0,7)+'"]'):null;
@@ -38,7 +44,8 @@ function draw(){
  const state=source==='sheets'?sheetState(s,feed):s,marks=ownership(state),chosen=type==='all'?kinds:[type],all=month==='all';
  $('source').value=source;status();$('prev').disabled=all||month===months[0];$('next').disabled=all||month===months.at(-1);$('month').value=month;$('type').value=type;
  const detail=$('detail'),y=window.scrollY,focused=document.activeElement?.dataset.date;
- $('calendar').replaceChildren(...(all?months:[month]).map(m=>monthGrid(m,state,marks,chosen)));
+ const totals=monthlyAssignments(p,state,marks);
+ $('calendar').replaceChildren(...(all?months:[month]).map(m=>monthGrid(m,state,marks,chosen,totals[m])));
  drawDetail(detail,state,marks,chosen);
  if(focused)$('calendar').querySelector('[data-date="'+focused+'"]')?.focus({preventScroll:true});
  if(all&&window.scrollY!==y)window.scrollTo({top:y,behavior:'instant'});

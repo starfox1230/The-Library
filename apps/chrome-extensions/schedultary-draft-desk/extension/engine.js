@@ -39,7 +39,18 @@ export function pressure(p,s){
  level:!gap?'Covered':short?'Needs backups':cushion<500?'No spare pick':cushion<1000?'Thin':'Room to spare'};
  }return out;
 }
-export function monthly(p,s){const v={};for(const [id,entry] of Object.entries(ownership(s))){if(entry.status!=='mine')continue;const [k,d]=id.split('|');v[d.slice(0,7)]=(v[d.slice(0,7)]||0)+(entry.pay??p.slots[k]?.[d]??0)}return v}
+export function monthlyAssignments(p,s,marks=ownership(s)){
+ const totals={};
+ for(const [id,entry] of Object.entries(marks)){
+ if(entry.status!=='mine')continue;
+ const [k,d]=id.split('|');if(!kinds.includes(k)||!d)continue;
+ const month=totals[d.slice(0,7)]??={pay:0,counts:{}};
+ month.pay+=entry.pay??p.slots[k]?.[d]??0;
+ month.counts[k]=(month.counts[k]||0)+1;
+ }
+ return totals;
+}
+export function monthly(p,s){return Object.fromEntries(Object.entries(monthlyAssignments(p,s)).map(([m,v])=>[m,v.pay]))}
 export function recommend(p,s,k,now=Date.now()){
  const risk=pressure(p,s),marks=ownership(s),sum=monthly(p,s), mine=Object.keys(marks).filter(id=>marks[id].status==='mine'),turn=mine.filter(id=>marks[id].round===s.round);
  if(turn.filter(id=>id.startsWith(k+'|')).length>=2)return [];

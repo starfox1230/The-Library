@@ -1,5 +1,6 @@
 import {kinds,names,key,monthly,recommend,ownership,pressure} from './engine.js';
 import {sheetState,sheetLabel} from './sheet-feed.js';
+import {bindGuide} from './manual-guide.js';
 const $=id=>document.getElementById(id),date=d=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}),money=n=>'$'+n.toLocaleString(),say=t=>$('notice').textContent=t;
 const opt=(v,t)=>new Option(t,v);let p,s,h=[],busy=false,source='schedultary',feed;
 const readState=()=>source==='sheets'?sheetState(s,feed):s;
@@ -39,7 +40,7 @@ function drawSupply(){
  if(expanded.has(m))el.open=true;el.ontoggle=()=>{if(!el.isConnected)return;if(el.open)expanded.add(m);else expanded.delete(m)};return el;
  }))}
 const expanded=new Set();
-async function start(){const res=await fetch(chrome.runtime.getURL('local-plan.json'));if(!res.ok)throw Error('Personal plan not found.');p=await res.json();const saved=await chrome.storage.local.get(['desk','undo','board','sourceMode','sheetFeed']);s=saved.desk||{rank:structuredClone(p.rank),goals:{...p.goals},round:1,mark:{},seen:{},soccer:p.soccer||'',rule:'date'};s.board=saved.board||{};h=saved.undo||[];source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;
+async function start(){const res=await fetch(chrome.runtime.getURL('local-plan.json'));if(!res.ok)throw Error('Personal plan not found.');p=await res.json();bindGuide($('manual-guide'),p);const saved=await chrome.storage.local.get(['desk','undo','board','sourceMode','sheetFeed']);s=saved.desk||{rank:structuredClone(p.rank),goals:{...p.goals},round:1,mark:{},seen:{},soccer:p.soccer||'',rule:'date'};s.board=saved.board||{};h=saved.undo||[];source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;
  chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;if(changes.board)s.board=changes.board.newValue||{};const prev=feed;if(changes.sheetFeed)feed=changes.sheetFeed.newValue;if(changes.sourceMode){source=changes.sourceMode.newValue||'schedultary';draw();scan(true)}else if(changes.board&&source!=='sheets'||changes.sheetFeed&&source==='sheets'&&prev?.changeAt!==feed?.changeAt)draw();if(source==='sheets'&&changes.sheetFeed)$('live').textContent=sheetLabel(feed)});
  $('source').onchange=e=>{chrome.storage.local.set({sourceMode:e.target.value})};for(const k of kinds)$('kind').add(opt(k,names[k]));$('kind').onchange=$('filter').onchange=draw;
  $('undo').onclick=()=>{if(h.length){Object.assign(s,JSON.parse(h.pop()));write();draw()}};

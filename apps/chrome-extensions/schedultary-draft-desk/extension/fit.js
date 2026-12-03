@@ -27,6 +27,7 @@ export function calendarSlot(p,s,k,d,marks=ownership(s)){
  if(practice||laterThu||outside||w===6)return make('caution',practice?'Soccer?':laterThu?'Book club?':outside?'Vacation?':'Saturday','Eligible backup with a family-time tradeoff.');
  if(w===5&&k==='neuro')return make('good','Good fit','Friday Neuro fits your preferences but is not on your local rank list.');
  if(w===4&&+d.slice(-2)<=14)return make('good','Good fit','Early Thursday fits your preferences but is not on your local rank list.');
+ if((w===1||w===2)&&s.soccer&&d<s.soccer)return make('good','Good fit','Monday or Tuesday before your soccer season starts.');
  if(p.block.includes(d))return make('good','Good fit','Inside your planned workweek but not on your local rank list.');
  return make('backup','Backup','Eligible, but not on your current rank list.');
 }
