@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {csv,parseTab,sheetConfig,csvUrl,sheetState,sheetFailure,sheetLabel,sheetShiftTarget} from './extension/sheet-feed.js';
+import {csv,parseTab,sheetConfig,csvUrl,sheetState,sheetFailure,sheetLabel,sheetShiftTarget,sheetCheckDelay,sheetRetryAt} from './extension/sheet-feed.js';
 import {monthly} from './extension/engine.js';
 const s=sheetConfig({googleSheet:{id:'fixture_sheet_1234567890',tabs:{day:0,us:11,neuro:22},start:'2027-01-04',end:'2027-06-30',ownerAliases:['Jones','Jones, Sterling']}});
 assert.match(csvUrl(s,'day'),/^https:\/\/docs\.google\.com\/spreadsheets\/d\/fixture_sheet_/)
@@ -24,3 +24,17 @@ assert.throws(()=>parseTab('<html>Sign in</html>','us',s,'Sterling Jones'));
 assert.throws(()=>parseTab(ser(rows.slice(0,9)),'us',s,'Sterling Jones'));
 console.log('Sheet feeds: CSV escaping, year boundary, names, reclaiming openings, zero-pay exclusions, bad reads, and source separation passed.');
 const past={board,observedAt:12,checkedAt:12};const stale=sheetFailure(past,18);assert.strictEqual(stale.board,board);assert.equal(stale.observedAt,12);assert.match(sheetLabel(stale),/showing last good read/);
+assert.equal(sheetCheckDelay(undefined,false,10000),0);
+const successful={checkedAt:6000,attemptedAt:5000,board};
+assert.equal(sheetCheckDelay(successful,false,8000),2000);
+assert.equal(sheetCheckDelay(successful,false,10000),0);
+assert.equal(sheetCheckDelay(successful,true,8000),0);
+const failed=sheetFailure(successful,6000);
+assert.equal(sheetCheckDelay(failed,false,8000),8000);
+assert.equal(sheetCheckDelay(failed,true,8000),8000);
+const retry=sheetFailure(failed,16000,sheetRetryAt('45',16000));
+assert.equal(sheetCheckDelay(retry,false,16000),45000);
+assert.equal(sheetCheckDelay(sheetFailure(failed,16000),false,16000),20000);
+assert.equal(sheetCheckDelay({...retry,failures:20,retryAt:0},false,16000),60000);
+assert.equal(sheetRetryAt('Thu, 01 Jan 1970 00:01:00 GMT',16000),60000);
+assert.equal(sheetRetryAt('invalid',16000),0);

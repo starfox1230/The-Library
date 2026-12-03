@@ -78,6 +78,7 @@ console.log('Full-size calendar, category filter, navigation, detail, live PM co
 if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await cal.locator('#source').selectOption('sheets');
  await cal.waitForFunction(()=>/checked|read failed/.test(document.querySelector('#sync-state').textContent),null,{timeout:24000});
+ assert.match(await page.locator('#source-help').textContent(),/Checks about every 5 seconds/);
  const {sheetFeed:f,board:other}=await sw.evaluate(()=>chrome.storage.local.get(['sheetFeed','board']));
  assert.ok(!f.problem,'Google Sheets read failed in Chrome');assert.ok(Object.keys(f.board).length>350);
  await page.waitForFunction(()=>document.getElementById('ledger-help').textContent.startsWith('From the latest Sheets read.'));
@@ -152,7 +153,8 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  const saved=await sw.evaluate(async key=>{
  const {sheetFeed}=await chrome.storage.local.get('sheetFeed');
  const board={...sheetFeed.board,[key]:{...sheetFeed.board[key],status:'mine',empty:false}};
- await chrome.storage.local.set({sheetFeed:{...sheetFeed,board,checkedAt:Date.now()+30000,changeAt:Date.now()}});
+ const until=Date.now()+30000;
+ await chrome.storage.local.set({sheetFeed:{...sheetFeed,board,attemptedAt:until,checkedAt:until,changeAt:Date.now()}});
  return sheetFeed;
  },filled);
  // Simulate entering the name in an earlier pick; leave the sidebar's review open.

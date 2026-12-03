@@ -1,5 +1,5 @@
 import {kinds,names,key,monthly,recommend,ownership,pressure,holidayRuleFor} from './engine.js';
-import {sheetConfig,sheetShiftTarget,sheetState,sheetLabel} from './sheet-feed.js';
+import {sheetConfig,sheetShiftTarget,sheetState,sheetLabel,sheetCheckIntervalMs,sheetPollTickMs} from './sheet-feed.js';
 import {bindGuide} from './manual-guide.js';
 import {bindCellLink,copyAssignee} from './cell-clipboard.js';
 import {ledgerRows,ledgerTotals} from './ledger.js';
@@ -70,12 +70,12 @@ function drawLedger(state){
  }));
  host.scrollTop=scroll;
 }
-function draw(){showReview(!$('turn-frame').hidden);drawSupply();const state=readState(),marks=ownership(state),sum=monthly(p,state);$('source').value=source;$('sync').textContent=source==='sheets'?'Check now':'Read board';$('source-help').textContent=source==='sheets'?'Assignments refresh automatically about every 15 seconds. Check now is optional and never edits or reloads the workbook.':'Dated picks update automatically from the visible draft. Make actual picks in Schedultary.';$('months').replaceChildren(...Object.keys(s.goals).sort().map(m=>{const n=tag('div',new Date(m+'-15T12:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+' '+money(sum[m]||0)+' / '+money(s.goals[m]));n.className='chip';return n}));$('round').textContent='Your turn '+s.round;$('undo').disabled=!h.length;$('best').replaceChildren();
+function draw(){showReview(!$('turn-frame').hidden);drawSupply();const state=readState(),marks=ownership(state),sum=monthly(p,state);$('source').value=source;$('sync').textContent=source==='sheets'?'Check now':'Read board';$('source-help').textContent=source==='sheets'?'Checks about every '+sheetCheckIntervalMs/1000+' seconds while visible; slows down if a read fails. Check now is optional and never edits or reloads the workbook.':'Dated picks update automatically from the visible draft. Make actual picks in Schedultary.';$('months').replaceChildren(...Object.keys(s.goals).sort().map(m=>{const n=tag('div',new Date(m+'-15T12:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+' '+money(sum[m]||0)+' / '+money(s.goals[m]));n.className='chip';return n}));$('round').textContent='Your turn '+s.round;$('undo').disabled=!h.length;$('best').replaceChildren();
  for(const k of kinds){const a=tag('article',''),n=Object.entries(marks).filter(([id,v])=>v.round===s.round&&v.status==='mine'&&id.startsWith(k+'|')).length;a.append(tag('h3',names[k]+(source==='sheets'?'':(' · '+n+'/2'))));const rec=recommend(p,state,k);for(const x of rec.slice(0,3))a.append(row(k,x.d,x.reason,''));if(!rec.length)a.append(tag('p',n>=2?'Category filled this turn.':'No eligible ranked option. Review other dates below.'));$('best').append(a)}
  drawLedger(state);
  const k=$('kind').value,f=$('filter').value,ds=f==='rank'?s.rank[k]:Object.keys(p.slots[k]).filter(d=>!s.rank[k].includes(d)&&!marks[key(k,d)]).sort();$('rows').replaceChildren(...ds.map(d=>row(k,d,'',f)));$('rule').value=state.rule;$('soccer').value=s.soccer;
  for(const input of $('goals').querySelectorAll('input'))if(document.activeElement!==input)input.value=s.goals[input.dataset.month]}
-async function scan(force=false){if(busy||!p)return;busy=true;try{
+async function scan(force=false){if(busy||!p||source==='sheets'&&!force&&document.hidden)return;busy=true;try{
  if(source==='sheets'){if(force)$('live').textContent='Checking Google Sheets…';await chrome.runtime.sendMessage({type:'refresh-sheet',force});if(source==='sheets')$('live').textContent=sheetLabel(feed);return}
  const [t]=await chrome.tabs.query({active:true,currentWindow:true}),r=await chrome.tabs.sendMessage(t.id,{type:'scan',config:{room:p.room,draftName:p.draftName,ownerName:p.ownerName,year:Object.keys(p.goals)[0].slice(0,4)}});
  if(r.room!==p.room){$('live').textContent='Not reading this room · showing last observations';return}
@@ -114,5 +114,8 @@ async function start(){const res=await fetch(chrome.runtime.getURL('local-plan.j
  for(const m of Object.keys(s.goals)){const label=tag('label',m+' target $ '),i=document.createElement('input');i.type='number';i.min=0;i.max=50000;i.dataset.month=m;label.append(i);$('goals').append(label)}
  $('prefs').onclick=()=>{const inputs=[...$('goals').querySelectorAll('input')];if(inputs.some(i=>!i.value||!i.checkValidity()))return say('Enter a valid target for each month.');act(()=>{for(const i of inputs)s.goals[i.dataset.month]=+i.value;s.rule=$('rule').value;s.holidayRuleOverride=true;s.soccer=$('soccer').value});say('Preferences saved.')};
  $('protect').textContent=p.protection;$('importer').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;const html=await f.text(),m=html.match(/<script id="data" type="application\/json">([^<]+)<\/script>/);const source=JSON.parse(m[1]).initial;const rank={};for(const k of kinds)rank[k]=[...new Set(source[k].filter(x=>x.on&&Object.hasOwn(p.slots[k],x.d)).map(x=>x.d))];act(()=>s.rank=rank);say('Edited rank order imported.')}catch{say('Not a supported exported rank board.')}};
- draw();scan(true);setInterval(()=>scan(),3500)}
+ draw();scan(true);
+ setInterval(()=>{if(source!=='sheets')scan()},3500);
+ setInterval(()=>{if(source==='sheets')scan()},sheetPollTickMs);
+ document.addEventListener('visibilitychange',()=>{if(source==='sheets'&&!document.hidden)scan()})}
 start().catch(e=>{say(e.message);$('live').textContent='Plan could not load'});

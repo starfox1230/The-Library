@@ -1,33 +1,36 @@
-import {sheetConfig,csvUrl,parseTab,sheetFailure,sheetShiftTarget} from './sheet-feed.js';
+import {sheetConfig,csvUrl,parseTab,sheetFailure,sheetShiftTarget,sheetCheckDelay,sheetRetryAt} from './sheet-feed.js';
 import {holidayRuleFor} from './engine.js';
 
 import {getFileToken,googleSheetClient,verifiedApply} from './turn-write.js';
 
 import {guideStorageKey,guideTarget,orderedGuide,guidePosition} from './manual-guide.js';
 
-const cadence=12500;
 let sheetJob=null;
 async function refreshSheet(p,force){
  if(sheetJob)return sheetJob;
  sheetJob=(async()=>{
  const {sheetFeed,sourceMode}=await chrome.storage.local.get(['sheetFeed','sourceMode']);
  if(sourceMode!=='sheets')return false;
- const last=sheetFeed?.checkedAt||0,now=Date.now();
- if(now-last<(force?(sheetFeed?.problem?0:1800):cadence))return !sheetFeed?.problem;
+ const now=Date.now();
+ if(sheetCheckDelay(sheetFeed,force,now))return !sheetFeed?.problem;
+ let retryAt=0;
  try{
  const c=sheetConfig(p);
- const parts=await Promise.all(['day','neuro','us'].map(async k=>{
+ const parts=await Promise.allSettled(['day','neuro','us'].map(async k=>{
  const r=await fetch(csvUrl(c,k),{cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)});
+ if(r.status===429||r.status===503)retryAt=Math.max(retryAt,sheetRetryAt(r.headers.get('retry-after')));
  if(!r.ok||!/^text\/csv\b/i.test(r.headers.get('content-type')||''))throw Error('CSV unavailable for '+k);
  return parseTab(await r.text(),k,c,p.ownerName);
  }));
- const next=Object.assign({},...parts),previous=sheetFeed?.board||{};
+ if(parts.some(part=>part.status==='rejected'))throw Error('Incomplete Sheets response');
+ const next=Object.assign({},...parts.map(part=>part.value)),previous=sheetFeed?.board||{};
  const same=Object.keys(next).length===Object.keys(previous).length&&Object.entries(next).every(([id,shift])=>previous[id]?.status===shift.status&&previous[id]?.pay===shift.pay&&previous[id]?.row===shift.row&&previous[id]?.empty===shift.empty&&previous[id]?.assignee===shift.assignee);
  const board=same?previous:Object.fromEntries(Object.entries(next).map(([id,v])=>[id,{...v,at:previous[id]?.status===v.status&&previous[id]?.pay===v.pay&&previous[id]?.assignee===v.assignee?previous[id].at:now}]));
- await chrome.storage.local.set({sheetFeed:{board,observedAt:Date.now(),checkedAt:Date.now(),changeAt:same?sheetFeed?.changeAt:now}});
+ const completedAt=Date.now();
+ await chrome.storage.local.set({sheetFeed:{board,observedAt:completedAt,checkedAt:completedAt,attemptedAt:now,changeAt:same?sheetFeed?.changeAt:now}});
  return true;
  }catch{
- await chrome.storage.local.set({sheetFeed:sheetFailure(sheetFeed)});return false;
+ await chrome.storage.local.set({sheetFeed:sheetFailure(sheetFeed,Date.now(),retryAt)});return false;
  }
  })().finally(()=>{sheetJob=null});
  return sheetJob;
@@ -37,7 +40,6 @@ const plan=fetch(chrome.runtime.getURL('local-plan.json')).then(r=>r.json());
 let serial=Promise.resolve();
 async function handle(m){
  const p=await plan;
- if(m.type==='refresh-sheet')return refreshSheet(p,m.force===true);
  if(m.type==='check-claim-auth'||m.type==='apply-turn')return claimAction(p,m);
  if(m.type==='guide-start'||m.type==='guide-move')return guideAction(p,m);
  if(m.type==='sheet-jump')return sheetJump(p,m);
@@ -128,6 +130,10 @@ chrome.runtime.onMessage.addListener((m,s,reply)=>{if(!['config','observed','ref
  if(m.type==='sheet-jump'&&![chrome.runtime.getURL('calendar.html'),chrome.runtime.getURL('desk.html')].includes(s.url))return;
  if(['apply-turn','check-claim-auth','guide-start'].includes(m.type)&&s.url!==chrome.runtime.getURL('turn.html'))return;
  if(m.type==='guide-move'&&![chrome.runtime.getURL('desk.html'),chrome.runtime.getURL('turn.html')].includes(s.url))return;
- if(m.type==='refresh-sheet'&&!s.url?.startsWith(chrome.runtime.getURL('')))return;
+ if(m.type==='refresh-sheet'){
+ if(!s.url?.startsWith(chrome.runtime.getURL('')))return;
+ // Views share one in-flight read and do not queue behind each other's polling ticks.
+ plan.then(p=>refreshSheet(p,m.force===true)).then(reply,()=>reply(false));return true;
+ }
  if(m.type==='observed'&&!s.tab&&!s.url?.startsWith(chrome.runtime.getURL('')))return;
  const run=serial.then(()=>handle(m));serial=run.catch(()=>{});run.then(reply,()=>reply(null));return true});

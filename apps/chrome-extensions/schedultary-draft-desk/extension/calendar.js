@@ -1,6 +1,6 @@
 import {key,kinds,names,ownership,monthlyAssignments,holidayRuleFor} from './engine.js';
 import {calendarSlot} from './fit.js';
-import {sheetConfig,sheetState,sheetLabel,sheetShiftTarget} from './sheet-feed.js';
+import {sheetConfig,sheetState,sheetLabel,sheetShiftTarget,sheetPollTickMs} from './sheet-feed.js';
 import {bindCellLink,copyAssignee} from './cell-clipboard.js';
 const $=id=>document.getElementById(id), el=(t,v,c)=>{const n=document.createElement(t);n.textContent=v;if(c)n.className=c;return n};
 const dt=d=>new Date(d+'T12:00Z'),fmt=(d,options)=>dt(d).toLocaleDateString('en-US',{...options,timeZone:'UTC'});
@@ -92,6 +92,6 @@ async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.js
  const move=m=>{month=m;pick=null;draw();window.scrollTo(0,0)};$('prev').onclick=()=>move(months[months.indexOf(month)-1]);$('next').onclick=()=>move(months[months.indexOf(month)+1]);$('month').onchange=e=>move(e.target.value);$('type').onchange=e=>{type=e.target.value;draw()};
  $('source').onchange=e=>chrome.storage.local.set({sourceMode:e.target.value});
  chrome.storage.onChanged.addListener((c,a)=>{if(a!=='local')return;if(c.desk||c.board)s={...s,...(c.desk?.newValue||{}),board:c.board?c.board.newValue||{}:s.board};const prev=feed;if(c.sheetFeed)feed=c.sheetFeed.newValue;if(c.sourceMode){source=c.sourceMode.newValue||'schedultary';$('jump-status').textContent='';poll(true)}if(c.desk||c.sourceMode||c.board&&source!=='sheets'||c.sheetFeed&&source==='sheets'&&feed?.changeAt!==prev?.changeAt)draw();else if(c.sheetFeed)status()});
- draw();if(!embedded){poll();setInterval(()=>poll(),4000);document.addEventListener('visibilitychange',()=>poll())}
+ draw();if(!embedded){poll();setInterval(()=>poll(),sheetPollTickMs);document.addEventListener('visibilitychange',()=>poll())}
 }
 start().catch(()=>{$('detail').textContent='Could not load your local draft plan.'});

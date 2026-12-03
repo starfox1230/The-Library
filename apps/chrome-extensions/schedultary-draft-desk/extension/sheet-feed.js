@@ -2,6 +2,23 @@
 const monthNames='jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
 const weekdayNames='sun mon tue wed thu fri sat'.split(' ');
 const canon=v=>String(v??'').normalize('NFKC').replace(/\s+/gu,' ').trim().toLowerCase();
+export const sheetCheckIntervalMs=5000;
+export const sheetPollTickMs=1000;
+
+export function sheetCheckDelay(feed,force=false,now=Date.now()){
+ if(!feed?.checkedAt)return 0;
+ if(feed.problem){
+ const wait=Math.min(60000,sheetCheckIntervalMs*2**Math.min(feed.failures||1,4));
+ return Math.max(0,feed.checkedAt+wait-now,(feed.retryAt||0)-now);
+ }
+ return Math.max(0,(force?feed.checkedAt:(feed.attemptedAt??feed.checkedAt))+(force?1800:sheetCheckIntervalMs)-now);
+}
+
+export function sheetRetryAt(header,now=Date.now()){
+ if(!header)return 0;
+ const retry=/^\d+$/.test(header)?now+1000*Number(header):Date.parse(header);
+ return Number.isFinite(retry)&&retry>now?retry:0;
+}
 
 export function csv(text){
  const rows=[];let row=[],cell='',quoted=false;
@@ -69,6 +86,6 @@ export function sheetLabel(feed){
  return 'Google Sheets · checked '+time+' · '+Object.keys(feed.board||{}).length+' dated rows';
 }
 
-export function sheetFailure(previous,now=Date.now()){
- return {...previous,checkedAt:now,problem:true};
+export function sheetFailure(previous,now=Date.now(),retryAt=0){
+ return {...previous,checkedAt:now,problem:true,failures:previous?.problem?(previous.failures||1)+1:1,retryAt};
 }
