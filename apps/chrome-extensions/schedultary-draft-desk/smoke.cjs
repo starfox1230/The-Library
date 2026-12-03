@@ -41,6 +41,13 @@ const goalSuffix=(d,k)=>p.shiftGoals?.[d.slice(0,7)]?.[k]!=null?'/'+p.shiftGoals
 const noShifts=cal.locator('[data-date="2027-01-01"]');assert.equal(await noShifts.locator('[data-kind]').count(),0);
 assert.equal(await noShifts.locator('.day-select').getAttribute('aria-label'),'January 1');
 await noShifts.click();assert.equal(await cal.locator('#detail p').count(),0);
+for(const [d,reason] of [['2027-01-03','Sunday'],['2027-02-12','Recovery'],['2027-05-01','On call'],['2027-05-02','On call']]){
+ const protectedDay=cal.locator('[data-date="'+d+'"]');
+ assert.equal(await protectedDay.locator('.day-block-label').innerText(),reason);
+ assert.equal(await protectedDay.locator('[data-kind]').count(),0,'A protected date does not invent shifts');
+ assert.equal(await protectedDay.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(16, 19, 22)');
+}
+assert.equal(await cal.locator('[data-date="2027-02-13"] .day-block-label').count(),0,'The day after the last overnight ends is not blocked');
 const calDate=p.rank.neuro.find(d=>p.slots.us[d]),calKey='us|'+calDate;
 await cal.locator('#month').selectOption(calDate.slice(0,7));await cal.locator('#type').selectOption('neuro');
 const cell=cal.locator('[data-date="'+calDate+'"]');await cell.click();assert.match(await cal.locator('#detail').innerText(),/N PM/);
@@ -101,6 +108,11 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  assert(await calendarInDesk.locator('#sheet-status').isHidden(),'The calendar iframe does not duplicate the sticky sidebar control');
  const {sheetFeed:f,board:other}=await sw.evaluate(()=>chrome.storage.local.get(['sheetFeed','board']));
  assert.ok(!f.problem,'Google Sheets read failed in Chrome');assert.ok(Object.keys(f.board).length>350);
+ await cal.locator('#month').selectOption('2027-02');
+ for(const d of ['2027-02-05','2027-02-12','2027-02-19','2027-02-26']){
+ assert(await cal.locator('[data-date="'+d+'"]').evaluate(el=>el.classList.contains('day-blocked')));
+ if(!f.board['day|'+d]||f.board['day|'+d].status==='unavailable')assert.equal(await cal.locator('[data-date="'+d+'"] [data-kind="day"]').count(),0);
+ }
  await page.waitForFunction(()=>document.getElementById('ledger-help').textContent.startsWith('From the latest Sheets read.'));
  assert.equal(await ledger.locator('.ledger-month .row').count(),Object.values(f.board).filter(v=>v.status==='mine').length);
  await page.locator('#ledger-owner').selectOption('all');
@@ -263,6 +275,11 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  }
  assert.deepEqual(await sw.evaluate(()=>chrome.storage.local.get('manualPickGuide')),queueBefore);
  const destinations={};
+ await cal.locator('#month').selectOption('2027-05');
+ const callDay=cal.locator('[data-date="2027-05-01"]'),realBlocked=callDay.locator('a.blocked.shift-link').first();
+ assert.equal(await callDay.locator('.day-block-label').innerText(),'On call');
+ const blockedLink=await realBlocked.getAttribute('href');
+ await realBlocked.click();await verifyJump(activeBook,blockedLink);
  for(const [kind,gid] of Object.entries(p.googleSheet.tabs)){
  const pick=Object.entries(f.board).find(([key,v])=>key.startsWith(kind+'|')&&v.pay>0&&v.status!=='unavailable');
  destinations[kind]={date:pick[0].split('|')[1],url:workbookOrigin+'?gid='+gid+'#gid='+gid+'&range=D'+pick[1].row};

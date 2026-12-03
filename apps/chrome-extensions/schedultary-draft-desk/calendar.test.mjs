@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {calendarSlot} from './extension/fit.js';
+import {dateBlock} from './extension/engine.js';
 const d='2030-01-08',p={slots:{day:{[d]:1000},us:{[d]:500},neuro:{[d]:500}},holidays:[],block:[]},s={rank:{day:[],us:[],neuro:[d]},mark:{},seen:{},board:{},round:1,soccer:'2030-03-01',rule:'date'};
 const fit=k=>calendarSlot(p,s,k,d);
 assert.equal(fit('neuro').tone,'ideal');assert.equal(fit('neuro').evidence,'Availability unverified');
@@ -24,4 +25,19 @@ weekState.board['us|'+tuesday]={status:'taken'};assert.equal(weekFit(tuesday).la
 weekState.board['us|2030-01-09']={status:'open',pay:420,row:7};weekState.sheetMode=true;
 assert.notEqual(weekFit('2030-01-09').tone,'absent');
 assert.equal(weekFit('2030-01-09').pay,420);
+const friday='2027-02-12',saturday='2027-02-13',sunday='2027-02-14';
+const personal={slots:{day:{},us:{},neuro:{}},holidays:[],block:[],exclusions:[{start:friday,end:friday,label:'Recovery'}]};
+const live={...weekState,board:{
+ ['neuro|'+friday]:{pay:500,status:'open'},['us|'+friday]:{pay:0,status:'unavailable'},
+ ['day|'+saturday]:{pay:1000,status:'open'},['day|'+sunday]:{pay:1000,status:'mine'}
+ }};
+assert.equal(dateBlock(personal,friday),'Recovery');
+assert.equal(dateBlock(personal,saturday),null);
+assert.equal(dateBlock(personal,sunday),'Sunday');
+assert.equal(calendarSlot(personal,live,'day',friday).tone,'absent');
+assert.equal(calendarSlot(personal,live,'us',friday).tone,'absent');
+assert.equal(calendarSlot(personal,live,'neuro',friday).tone,'blocked');
+assert.notEqual(calendarSlot(personal,live,'day',saturday).tone,'blocked');
+assert.equal(calendarSlot(personal,live,'day',sunday).tone,'blocked');
+assert.equal(calendarSlot(personal,live,'day',sunday).label,'Yours');
 console.log('Calendar fit tests passed');

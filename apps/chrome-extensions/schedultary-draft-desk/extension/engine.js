@@ -1,5 +1,9 @@
 export const kinds=['day','neuro','us'], names={day:'US AM',neuro:'N PM',us:'US PM'};
 export const key=(k,d)=>k+'|'+d;
+export function dateBlock(p,date){
+ return p.exclusions?.find(x=>date>=x.start&&date<=x.end)?.label||
+ (new Date(date+'T12:00Z').getUTCDay()===0?'Sunday':null);
+}
 export const defaultHolidayRule='day';
 export const holidayRuleLabel={day:'One holiday daytime shift · no separate night limit',date:'One distinct holiday date',shift:'One holiday shift total'};
 export function holidayRuleFor(state){
@@ -28,7 +32,7 @@ export function pressure(p,s){
  for(const [m,goal] of Object.entries(s.goals)){
  const dates={},all=new Set(),lost=new Set(),open=new Set();
  for(const k of kinds)for(const [d,pay] of Object.entries(p.slots[k])){
- if(!d.startsWith(m))continue;
+ if(!d.startsWith(m)||dateBlock(p,d))continue;
  const id=key(k,d),isRank=s.rank[k].includes(d),f=s.board?.[id]?.status||s.seen?.[id]?.v;
  if(marks[id]||['unavailable','taken'].includes(f)){if(isRank&&!mine.has(id))lost.add(d);continue}
  if(kinds.some(other=>mine.has(key(other,d))&&sameDayConflict(p,d,k,other)))continue;
@@ -67,7 +71,7 @@ export function recommend(p,s,k,now=Date.now()){
  const h=d=>p.holidays.includes(d),held=turn.map(id=>{const [kind,date]=id.split('|');return {kind,date}}),rr=s.rank[k],earliest=Object.keys(s.goals).sort().find(m=>(sum[m]||0)<s.goals[m]*.7);
  const alternates=Object.keys(p.slots[k]).filter(d=>!rr.includes(d)&&risk[d.slice(0,7)]?.short>0);
  return [...rr,...alternates].map((d,i)=>{const id=key(k,d),mon=d.slice(0,7),w=new Date(d+'T12:00Z').getUTCDay(),gap=s.goals[mon]-(sum[mon]||0),obs=s.board?.[id]?{v:s.board[id].status,at:s.board[id].at}:s.seen[id],r=[];
- if(!p.slots[k][d]||marks[id]||obs?.v==='unavailable'||s.sheetMode&&obs?.v!=='open'||kinds.some(other=>marks[key(other,d)]?.status==='mine'&&sameDayConflict(p,d,k,other)))return null;
+ if(!p.slots[k][d]||dateBlock(p,d)||marks[id]||obs?.v==='unavailable'||s.sheetMode&&obs?.v!=='open'||kinds.some(other=>marks[key(other,d)]?.status==='mine'&&sameDayConflict(p,d,k,other)))return null;
  const double=mine.some(x=>x.endsWith('|'+d));
  if(holidayLimitBlocks(p,s.rule,held,{kind:k,date:d}))return null;
  let score=35-Math.min(i,30)*1.6; if(i>=rr.length){score-=95;r.push('unranked backup · preferred pay falls short')}function add(n,t){score+=n;r.push(t)}

@@ -1,20 +1,21 @@
-import {key,kinds,names,ownership,sameDayConflict,holidayLimitBlocks} from './engine.js';
+import {key,kinds,names,ownership,sameDayConflict,holidayLimitBlocks,dateBlock} from './engine.js';
 
 // Personal fit is separate from live availability and month urgency.
 export function calendarSlot(p,s,k,d,marks=ownership(s)){
- const id=key(k,d),entry=marks[id],f=s.board?.[id]?.status||s.seen?.[id]?.v;
- const rank=s.rank[k].indexOf(d)+1, note=p.dateNotes?.[d], pay=p.slots[k]?.[d]!=null||f==='mine'||f==='taken'||s.sheetMode&&f==='open'?(s.board?.[id]?.pay??p.slots[k]?.[d]):undefined;
+ const id=key(k,d),entry=marks[id],observed=s.board?.[id],f=observed?.status||s.seen?.[id]?.v;
+ const rank=s.rank[k].indexOf(d)+1,note=p.dateNotes?.[d],pay=observed?.pay??p.slots[k]?.[d];
  const w=new Date(d+'T12:00Z').getUTCDay(),holiday=p.holidays.includes(d);
  const evidence=f==='open'?'Last seen open':f==='unavailable'?'Observed unavailable':f==='taken'?'Observed taken':f==='mine'?'Observed yours':'Availability unverified';
  const make=(tone,label,detail)=>({tone,label,detail,evidence,note:note?.label,rank,pay});
- if(entry?.status==='mine')return make('mine','Yours','Already assigned to you.');
+ // A restriction describes the date, not the existence of a slot. In Sheets mode
+ // only a real paid schedule row can produce a shift badge or link.
+ const exists=s.sheetMode?observed?.pay>0&&['open','mine','taken'].includes(f):pay>0||f==='mine'||f==='taken';
+ if(!exists)return make('absent','','');
+ const blockedDay=dateBlock(p,d);
+ if(entry?.status==='mine')return make(blockedDay?'blocked':'mine','Yours','Already assigned to you.'+(blockedDay?' This date is marked '+blockedDay+'.':''));
  if(entry?.status==='taken'||f==='taken')return make('blocked','Taken','Another resident holds this shift.');
- if(k==='neuro'&&holiday&&pay==null&&s.board?.[id]?.pay===0)return make('absent','','');
+ if(blockedDay)return make('blocked','Blocked','This date is marked '+blockedDay+'. A real shift can still be opened in Sheets.');
  if(f==='unavailable')return make('blocked','Unavailable','Schedultary marked this shift unavailable; the owner is not identified.');
- if(pay==null){
- const rule=p.exclusions?.find(x=>d>=x.start&&d<=x.end);
- return rule?make('blocked',rule.label,'Protected in your plan.'):w===0?make('blocked','Sunday','No Sunday moonlighting.'):make('absent','','');
- }
  const other=kinds.find(o=>marks[key(o,d)]?.status==='mine'&&sameDayConflict(p,d,k,o));
  if(other)return {...make('blocked','Blocked','You already hold '+names[other]+' that day.'),conflict:true};
  const turn=Object.entries(marks).filter(([,v])=>v.status==='mine'&&v.round===s.round).map(([id])=>id);

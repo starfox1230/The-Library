@@ -1,4 +1,4 @@
-import {key,kinds,names,sameDayConflict,holidayLimitBlocks} from './engine.js';
+import {key,kinds,names,sameDayConflict,holidayLimitBlocks,dateBlock} from './engine.js';
 export const fileScope='https://www.googleapis.com/auth/drive.file';
 export const apiOrigin='https://sheets.googleapis.com/*';
 export const maxCount=n=>Math.max(0,Math.min(2,Number.isInteger(n)?n:0));
@@ -19,7 +19,7 @@ export function proposedTurn(p,s,board,limits){
  if(depth>=max(kind))continue;
  const order=[...new Set([...(s.rank?.[kind]||p.rank[kind]),...(p.turnBackups?.[kind]||[])])];
  for(const date of order){
- const id=key(kind,date),v=board[id];if(v?.status!=='open'||!v.empty||!p.slots[kind]?.[date]||!Number.isInteger(v.row))continue;
+ const id=key(kind,date),v=board[id];if(v?.status!=='open'||!v.empty||!p.slots[kind]?.[date]||dateBlock(p,date)||!Number.isInteger(v.row))continue;
  const x={...fromBoard(id,v),name:names[kind],rank:order.indexOf(date)+1};
  if(!canPair(p,s.rule,picked,x)||mine.some(a=>a.date===date&&(a.kind===kind||sameDayConflict(p,date,a.kind,kind))))continue;
  picked.push(x);counts[kind]=(counts[kind]||0)+1;break;
@@ -34,6 +34,7 @@ export function checkTurn(p,rule,board,choices){
  for(const x of choices){
  if(!x||!kinds.includes(x.kind)||!/^\d{4}-\d\d-\d\d$/.test(x.date))throw Error('Invalid shift in review.');
  const id=key(x.kind,x.date),v=board[id],label=names[x.kind]+' '+x.date;
+ if(dateBlock(p,x.date))throw Error(label+' is blocked in your plan. Nothing was written.');
  if(!p.slots[x.kind]?.[x.date]||v?.status!=='open'||!v.empty||v.row!==x.row||v.pay!==x.pay)throw Error(label+' changed or is no longer blank. Review again; nothing was written.');
  if(v.validation&&!(v.validation.condition?.type==='ONE_OF_LIST'&&v.validation.condition.values?.some(a=>a.userEnteredValue===p.googleSheet.claimName)))throw Error(label+' has a validation rule that cannot be safely verified. Use the cell link.');
  if(!canPair(p,rule,picked,x)||mine.some(a=>a.date===x.date&&(a.kind===x.kind||sameDayConflict(p,x.date,a.kind,x.kind)))||(counts[x.kind]||0)>=2)throw Error(label+' no longer fits the turn rules. Review again; nothing was written.');

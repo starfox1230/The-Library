@@ -1,4 +1,4 @@
-import {key,kinds,names,ownership,monthlyAssignments,holidayRuleFor} from './engine.js';
+import {key,kinds,names,ownership,monthlyAssignments,holidayRuleFor,dateBlock} from './engine.js';
 import {calendarSlot} from './fit.js';
 import {sheetConfig,sheetState,sheetShiftTarget,sheetPollTickMs} from './sheet-feed.js';
 import {bindSheetStatus} from './sheet-status.js';
@@ -52,14 +52,17 @@ function monthGrid(m,state,marks,chosen,total){
  for(let n=1;n<=len;n++){
  const d=m+'-'+String(n).padStart(2,'0'),day=el('div','','day'),btn=el('button',String(n),'day-select');
  day.dataset.date=d;btn.type='button';btn.setAttribute('aria-pressed',String(d===pick));day.append(btn);
- const owned=kinds.filter(k=>marks[key(k,d)]?.status==='mine'),hiddenOwned=owned.filter(k=>!chosen.includes(k));
- if(owned.length)day.classList.add('day-owned');
- for(const k of hiddenOwned)day.append(shiftChip(k,d,'Yours · '+names[k],'mine','Yours','Already assigned to you.',state.board));
+ const block=dateBlock(p,d);
+ if(block){day.classList.add('day-blocked');day.append(el('span',block,'day-block-label'))}
+ const fits=Object.fromEntries(kinds.map(k=>[k,calendarSlot(p,state,k,d,marks)]));
+ const owned=kinds.filter(k=>fits[k].label==='Yours'),hiddenOwned=owned.filter(k=>!chosen.includes(k));
+ if(owned.length&&!block)day.classList.add('day-owned');
+ for(const k of hiddenOwned)day.append(shiftChip(k,d,'Yours · '+names[k],fits[k].tone,'Yours',fits[k].detail,state.board));
  const note=p.dateNotes?.[d];if(note)day.append(el('span',embedded?'Birthday':note.label,'note'));
- const summary=[];for(const k of chosen){const v=calendarSlot(p,state,k,d,marks);if(v.tone==='absent')continue;const label=(chosen.length>1?names[k]+' · ':'')+v.label;
+ const summary=[];for(const k of chosen){const v=fits[k];if(v.tone==='absent')continue;const label=block&&v.label==='Blocked'?names[k]:(chosen.length>1||block?names[k]+' · ':'')+v.label;
  const chip=shiftChip(k,d,v.conflict?names[k]+' blocked':label,v.tone+(v.conflict?' conflict-marker':v.evidence==='Availability unverified'&&['ideal','good','backup','caution'].includes(v.tone)?' unknown':''),v.label,names[k]+': '+v.detail+' '+v.evidence,state.board);
  day.append(chip);summary.push(names[k]+' '+v.label)}
- const descriptions=[...hiddenOwned.map(k=>names[k]+' Yours'),...summary];if(note)descriptions.push(note.label);
+ const descriptions=[block,...hiddenOwned.map(k=>names[k]+' Yours'),...summary].filter(Boolean);if(note)descriptions.push(note.label);
  btn.setAttribute('aria-label',[fmt(d,{month:'long',day:'numeric'}),...descriptions].join('. '));
  btn.onclick=()=>{if(pick)$('calendar').querySelector('[data-date="'+pick+'"] .day-select')?.setAttribute('aria-pressed','false');pick=d;btn.setAttribute('aria-pressed','true');drawDetail($('detail'),state,marks,chosen)};nodes.push(day)
  }grid.append(...nodes);page.append(heading,grid);return page;
@@ -69,7 +72,11 @@ function drawDetail(detail,state,marks,chosen){
  if(host){if(detail.parentElement!==host)host.append(detail)}else if(detail.previousElementSibling!==$('calendar'))$('calendar').after(detail);
  detail.hidden=month==='all'&&!pick;
  detail.replaceChildren(el('strong',pick?fmt(pick,{weekday:'long',month:'long',day:'numeric'}):'Select a date for shift details.'));
- if(pick){if(p.dateNotes?.[pick])detail.append(el('p',p.dateNotes[pick].label));for(const k of chosen){const v=calendarSlot(p,state,k,pick,marks);if(v.tone==='absent')continue;const line=el('p','');line.append(el('i',names[k]+' · '+v.label));line.append(document.createTextNode(' '+v.detail));if(!v.conflict)line.append(document.createTextNode(' '+v.evidence+(v.pay!=null?' · $'+v.pay.toLocaleString():'')));detail.append(line)}}
+ if(pick){
+ const block=dateBlock(p,pick);if(block)detail.append(el('p',block+' · no moonlighting recommended.','date-restriction'));
+ if(p.dateNotes?.[pick])detail.append(el('p',p.dateNotes[pick].label));
+ for(const k of chosen){const v=calendarSlot(p,state,k,pick,marks);if(v.tone==='absent')continue;const line=el('p','');line.append(el('i',names[k]+' · '+v.label));line.append(document.createTextNode(' '+v.detail));if(!v.conflict)line.append(document.createTextNode(' '+v.evidence+(v.pay!=null?' · $'+v.pay.toLocaleString():'')));detail.append(line)}
+ }
 }
 function draw(){
  const prefs={...s,rule:holidayRuleFor(s)},state=source==='sheets'?sheetState(prefs,feed):prefs,marks=ownership(state),chosen=type==='all'?kinds:[type],all=month==='all';

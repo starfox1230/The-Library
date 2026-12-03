@@ -1,4 +1,4 @@
-import {kinds,names,key,monthly,recommend,ownership,pressure,holidayRuleFor} from './engine.js';
+import {kinds,names,key,monthly,recommend,ownership,pressure,holidayRuleFor,dateBlock} from './engine.js';
 import {sheetConfig,sheetShiftTarget,sheetState,sheetCheckIntervalMs,sheetPollTickMs} from './sheet-feed.js';
 import {bindSheetStatus} from './sheet-status.js';
 import {bindGuide} from './manual-guide.js';
@@ -69,7 +69,7 @@ function drawLedger(state){
 function draw(){pickReview.render(source==='sheets');drawSupply();const state=readState(),marks=ownership(state),sum=monthly(p,state),isSheets=source==='sheets';$('source').value=source;$('sync').hidden=$('live').hidden=isSheets;sheetsStatus.render(feed,isSheets);$('source-help').textContent=isSheets?'Checks about every '+sheetCheckIntervalMs/1000+' seconds while visible. Use Check now if a change hasn’t appeared yet.':'Dated picks update automatically from the visible draft. Make actual picks in Schedultary.';$('months').replaceChildren(...Object.keys(s.goals).sort().map(m=>{const n=tag('div',new Date(m+'-15T12:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+' '+money(sum[m]||0)+' / '+money(s.goals[m]));n.className='chip';return n}));$('round').textContent='Your turn '+s.round;$('undo').disabled=!h.length;$('best').replaceChildren();
  for(const k of kinds){const a=tag('article',''),n=Object.entries(marks).filter(([id,v])=>v.round===s.round&&v.status==='mine'&&id.startsWith(k+'|')).length;a.append(tag('h3',names[k]+(source==='sheets'?'':(' · '+n+'/2'))));const rec=recommend(p,state,k);for(const x of rec.slice(0,3))a.append(row(k,x.d,x.reason,''));if(!rec.length)a.append(tag('p',n>=2?'Category filled this turn.':'No eligible ranked option. Review other dates below.'));$('best').append(a)}
  drawLedger(state);
- const k=$('kind').value,f=$('filter').value,ds=f==='rank'?s.rank[k]:Object.keys(p.slots[k]).filter(d=>!s.rank[k].includes(d)&&!marks[key(k,d)]).sort();$('rows').replaceChildren(...ds.map(d=>row(k,d,'',f)));$('rule').value=state.rule;$('soccer').value=s.soccer;
+ const k=$('kind').value,f=$('filter').value,ds=f==='rank'?s.rank[k]:Object.keys(p.slots[k]).filter(d=>!dateBlock(p,d)&&!s.rank[k].includes(d)&&!marks[key(k,d)]).sort();$('rows').replaceChildren(...ds.map(d=>row(k,d,'',f)));$('rule').value=state.rule;$('soccer').value=s.soccer;
  for(const input of $('goals').querySelectorAll('input'))if(document.activeElement!==input)input.value=s.goals[input.dataset.month]}
 async function scan(force=false){if(busy||!p||source==='sheets'&&!force&&document.hidden)return;busy=true;try{
  if(source==='sheets'){await chrome.runtime.sendMessage({type:'refresh-sheet',force});return}
