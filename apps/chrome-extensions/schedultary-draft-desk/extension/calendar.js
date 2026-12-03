@@ -36,7 +36,14 @@ function monthGrid(m,state,marks,chosen,total){
  const page=el('section','','calendar-month'),title=el('h2',monthName(m)),grid=el('div','','month-grid'),heading=el('div','','month-heading');
  const summary=el('div','','month-totals'),amount=el('span',payFormat.format(total?.pay??0),'month-pay');
  amount.setAttribute('aria-label','Assigned gross pay: '+amount.textContent);summary.append(amount);
- for(const k of ['neuro','us','day'])if(total?.counts[k])summary.append(el('span',countName[k]+' '+total.counts[k],'month-count'));
+ for(const k of ['neuro','us','day']){
+ const count=total?.counts[k],goal=p.shiftGoals?.[m]?.[k];if(!count)continue;
+ const hasGoal=Number.isInteger(goal)&&goal>=0;
+ const progress=el('span',countName[k]+' '+count+(hasGoal?'/'+goal:''),'month-count');
+ progress.dataset.kind=k;
+ if(hasGoal)progress.title=countName[k]+': '+count+' assigned, '+goal+' planned';
+ summary.append(progress);
+ }
  heading.append(title,summary);
  page.dataset.month=m;title.id='heading-'+m;page.setAttribute('aria-labelledby',title.id);
  const nodes='Sun Mon Tue Wed Thu Fri Sat'.split(' ').map(w=>el('div',w,'weekday'));for(let i=0;i<start;i++)nodes.push(el('div',''));
@@ -80,7 +87,7 @@ function poll(force=false){if(!embedded&&source==='sheets'&&!document.hidden)chr
 async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.json'))).json();const saved=await chrome.storage.local.get(['desk','board','sourceMode','sheetFeed']);const defaults={rank:p.rank,goals:p.goals,mark:{},seen:{},round:1,soccer:p.soccer};
  try{config=sheetConfig(p)}catch{} // An unconfigured workbook must not affect Schedultary mode.
  source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;
- s={...defaults,...saved.desk,board:saved.board||{}};months=Object.keys(s.goals).sort();month=months[0];type=embedded?'neuro':'all';
+ s={...defaults,...saved.desk,board:saved.board||{}};months=Object.keys(s.goals).sort();month='all';type='all';
  $('month').add(new Option('All months','all'));for(const m of months)$('month').add(new Option(monthName(m),m));
  const move=m=>{month=m;pick=null;draw();window.scrollTo(0,0)};$('prev').onclick=()=>move(months[months.indexOf(month)-1]);$('next').onclick=()=>move(months[months.indexOf(month)+1]);$('month').onchange=e=>move(e.target.value);$('type').onchange=e=>{type=e.target.value;draw()};
  $('source').onchange=e=>chrome.storage.local.set({sourceMode:e.target.value});
