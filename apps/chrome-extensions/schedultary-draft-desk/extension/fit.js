@@ -1,5 +1,19 @@
 import {key,kinds,names,ownership,sameDayConflict,holidayLimitBlocks,dateBlock} from './engine.js';
 
+function familyWindows(p,s,d){
+ const w=new Date(d+'T12:00Z').getUTCDay();
+ return {practice:(w===1||w===2)&&!!s.soccer&&d>=s.soccer&&!p.block.includes(d),
+ laterThu:w===4&&+d.slice(-2)>14};
+}
+export function dayNotes(p,s,d){
+ const {practice,laterThu}=familyWindows(p,s,d);
+ return [p.dateNotes?.[d],practice&&{label:'Possible soccer practice',shortLabel:'Soccer?'},
+ laterThu&&{label:'Possible book club',shortLabel:'Book club?'}].filter(n=>n?.label);
+}
+export function chipLabel(k,v){
+ return names[k]+(v.conflict?' blocked':['Yours','Taken','Unavailable','Next turn'].includes(v.label)?' · '+v.label:'');
+}
+
 // Personal fit is separate from live availability and month urgency.
 export function calendarSlot(p,s,k,d,marks=ownership(s)){
  const id=key(k,d),entry=marks[id],observed=s.board?.[id],f=observed?.status||s.seen?.[id]?.v;
@@ -22,9 +36,8 @@ export function calendarSlot(p,s,k,d,marks=ownership(s)){
  const held=turn.map(id=>{const [kind,date]=id.split('|');return {kind,date}});
  if(turn.filter(x=>x.startsWith(k+'|')).length>=2||holidayLimitBlocks(p,s.rule,held,{kind:k,date:d}))return make('wait','Next turn','Your current round limit applies. This is not a permanent conflict.');
  if(note?.preferOff)return make('caution',note.shortLabel||'Prefer off','Prefer to keep this date free; it is not a hard block.');
- const practice=(w===1||w===2)&&s.soccer&&d>=s.soccer&&!p.block.includes(d);
- const laterThu=w===4&&+d.slice(-2)>14, outside=p.block.some(x=>x.slice(0,7)===d.slice(0,7))&&!p.block.includes(d);
- if(rank)return make('ideal','#'+rank+' pick','On your '+names[k]+' rank list.'+(practice?' Possible soccer practice.':'')+(laterThu?' Possible book club.':''));
+ const {practice,laterThu}=familyWindows(p,s,d),outside=p.block.some(x=>x.slice(0,7)===d.slice(0,7))&&!p.block.includes(d);
+ if(rank)return make('ideal','#'+rank+' pick','On your '+names[k]+' rank list.');
  if(practice||laterThu||outside||w===6)return make('caution',practice?'Soccer?':laterThu?'Book club?':outside?'Vacation?':'Saturday','Eligible backup with a family-time tradeoff.');
  if(w===5&&k==='neuro')return make('good','Good fit','Friday Neuro fits your preferences but is not on your local rank list.');
  if(w===4&&+d.slice(-2)<=14)return make('good','Good fit','Early Thursday fits your preferences but is not on your local rank list.');

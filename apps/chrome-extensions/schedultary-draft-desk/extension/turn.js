@@ -1,5 +1,5 @@
 import {kinds,names,holidayRuleFor,holidayRuleLabel} from './engine.js';
-import {sheetConfig} from './sheet-feed.js';
+import {sheetConfig,sheetState} from './sheet-feed.js';
 import {bindGuide,guideTarget} from './manual-guide.js';
 import {proposedTurn} from './turn-rules.js';
 import {apiOrigin,oauthConfigured,getFileToken} from './turn-write.js';
@@ -43,11 +43,11 @@ async function review(){
  try{
  if(!kinds.every(k=>$(k).value!==''&&$(k).checkValidity()))throw Error('Use 0, 1, or 2 for each shift type.');
  if(!(await call('refresh-sheet',{force:true})))throw Error('The workbook didn’t refresh. No picks proposed.');
- const {desk,sheetFeed,sourceMode}=await chrome.storage.local.get(['desk','sheetFeed','sourceMode']);
+ const {desk,sheetFeed,sourceMode,draftRoundPlans}=await chrome.storage.local.get(['desk','sheetFeed','sourceMode','draftRoundPlans']);
  if(sourceMode!=='sheets'||sheetFeed?.problem||!sheetFeed?.board||Date.now()-sheetFeed.observedAt>10000)throw Error('The workbook read is not current. Review again.');
  const s={rank:plan.rank,round:1,...desk,rule:holidayRuleFor(desk)};
  reviewRound=s.round;
- preview=proposedTurn(plan,s,sheetFeed.board,Object.fromEntries(kinds.map(k=>[k,+$(k).value]))).picked;
+ preview=proposedTurn(plan,s,sheetState(s,sheetFeed,draftRoundPlans?.sheets?.assigned).board,Object.fromEntries(kinds.map(k=>[k,+$(k).value]))).picked;
  $('turn-info').textContent='Local turn '+reviewRound+' · '+holidayRuleLabel[s.rule];
  paint(preview);say('Review is based on the latest Sheets read. Links are available even without write access.');
  }catch(e){say(e.message)}finally{busy=false;controls()}

@@ -11,6 +11,15 @@ export function bindRoundPanel({panel,workbench,toggle,showDate,openSource,chang
  const $=id=>panel.querySelector('#'+id),roundsHost=$('plan-rounds'),status=$('plan-message'),composer=$('plan-composer');
  let input,active=false,filter='day',length=3,rankOpen=false,extraOpen=false,candidate=null,roundForPin=null,lastSuggestions=new Map();
  const opened=new Set();
+ let trackingBusy=false;
+ $('turn-track').onclick=async()=>{
+ if(trackingBusy||input.source!=='sheets')return;
+ const round=input.current,action=input.state.activeTurn?'finish':'start';trackingBusy=true;render();
+ try{
+ if(!await chrome.runtime.sendMessage({type:'sheet-turn',action,round}))throw Error('Turn not changed. Check the Sheets connection and local round, then try again.');
+ status.textContent=action==='start'?'Tracking new assignments from this Sheets read.':'Tracking finished. Advance when it is your turn again.';
+ }catch(e){status.textContent=e.message}finally{trackingBusy=false;render()}
+ };
  function visible(open){
  active=open;panel.hidden=!open;workbench.classList.toggle('planner-open',open);
  toggle.textContent=open?'Hide round planner':'Round planner';toggle.setAttribute('aria-expanded',String(open));
@@ -80,8 +89,16 @@ export function bindRoundPanel({panel,workbench,toggle,showDate,openSource,chang
  if(!active||!input)return;
  const {plan,state,saved,current,source}=input,result=roundPlan(plan,state,saved,length);input.result=result;
  $('plan-round-count').textContent='Local round '+current;
- $('plan-earlier').disabled=current<=1;$('plan-more').disabled=length>=24;
- $('plan-source-note').textContent=source==='sheets'?(state.sheetProblem?'Showing the last good Sheets read; suggestions may be stale.':'Sheets doesn’t record rounds. Count confirmed picks in this round if needed.'):'Unverified suggestions are not confirmed open. Only information Schedultary renders is tracked.';
+ const sheets=source==='sheets',inTurn=sheets&&state.activeTurn===current,finished=sheets&&state.finishedTurn===current;
+ $('plan-earlier').disabled=current<=1||inTurn||trackingBusy;$('plan-next').disabled=inTurn||trackingBusy;$('plan-more').disabled=length>=24;
+ $('plan-source-note').textContent=sheets?(state.sheetProblem?'Sheets read failed. Counts reflect the last successful read.':'Start before entering your name. Wait for your last pick to appear before finishing.'):'Schedultary counts assignments with a recorded round. Place undated-round assignments manually below.';
+ $('turn-phase').textContent=inTurn?'Your turn is in progress':finished?'Turn finished':sheets?'Not tracking a turn':'Confirmed this round';
+ $('turn-phase').parentElement.dataset.active=String(inTurn);
+ $('turn-track').hidden=!sheets;$('turn-track').disabled=trackingBusy;
+ $('turn-track').textContent=trackingBusy?'Checking Sheets…':inTurn?'Finish my turn':finished?'Resume this turn':'Start my turn';
+ $('turn-counts').replaceChildren(...kinds.map(k=>{
+ const n=result.rounds[0].groups[k].filter(x=>x.mode==='confirmed').length,chip=node('span',names[k]+' '+n+'/2 · '+(n>2?'over limit':n===2?'full':(2-n)+' left'));chip.dataset.full=String(n===2);return chip;
+ }));
  const nextSuggestions=new Map(),changes=[];
  for(const r of result.rounds)for(const k of kinds)for(const x of r.groups[k])if(x.mode==='suggested')nextSuggestions.set(x.id,x);
  for(const [id,x] of lastSuggestions)if(!nextSuggestions.has(id)&&['Taken','Unavailable'].includes(roundStatus(state,x)))changes.push(names[x.kind]+' '+dateText(x.date));

@@ -9,7 +9,8 @@ const $=id=>document.getElementById(id),date=d=>new Date(d+'T12:00Z').toLocaleDa
 const opt=(v,t)=>new Option(t,v);let p,s,h=[],busy=false,source='schedultary',feed;
 const sheetsStatus=bindSheetStatus($('sheet-status'));
 const pickReview=bindPickReview({container:$('turn-link'),toggle:$('review-toggle'),frame:$('turn-frame')});
-const readState=()=>{const prefs={...s,rule:holidayRuleFor(s)};return source==='sheets'?sheetState(prefs,feed):prefs};
+let localRounds;
+const readState=()=>{const prefs={...s,rule:holidayRuleFor(s)};return source==='sheets'?sheetState(prefs,feed,localRounds):prefs};
 function tag(t,v){const n=document.createElement(t);n.textContent=v;return n}
 function button(t,fn,c){const b=tag('button',t);b.onclick=fn;if(c)b.className=c;return b}
 function write(){const {board,...desk}=s;return chrome.storage.local.set({desk,undo:h}).catch(()=>say('Local save failed. Keep panel open.'))}
@@ -67,7 +68,8 @@ function drawLedger(state){
  host.scrollTop=scroll;
 }
 function draw(){pickReview.render(source==='sheets');drawSupply();const state=readState(),marks=ownership(state),sum=monthly(p,state),isSheets=source==='sheets';$('source').value=source;$('sync').hidden=$('live').hidden=isSheets;sheetsStatus.render(feed,isSheets);$('source-help').textContent=isSheets?'Checks about every '+sheetCheckIntervalMs/1000+' seconds while visible. Use Check now if a change hasn’t appeared yet.':'Dated picks update automatically from the visible draft. Make actual picks in Schedultary.';$('months').replaceChildren(...Object.keys(s.goals).sort().map(m=>{const n=tag('div',new Date(m+'-15T12:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+' '+money(sum[m]||0)+' / '+money(s.goals[m]));n.className='chip';return n}));$('round').textContent='Your turn '+s.round;$('undo').disabled=!h.length;$('best').replaceChildren();
- for(const k of kinds){const a=tag('article',''),n=Object.entries(marks).filter(([id,v])=>v.round===s.round&&v.status==='mine'&&id.startsWith(k+'|')).length;a.append(tag('h3',names[k]+(source==='sheets'?'':(' · '+n+'/2'))));const rec=recommend(p,state,k);for(const x of rec.slice(0,3))a.append(row(k,x.d,x.reason,''));if(!rec.length)a.append(tag('p',n>=2?'Category filled this turn.':'No eligible ranked option. Review other dates below.'));$('best').append(a)}
+ $('next').disabled=!!feed?.activeTurn;$('undo').disabled=!h.length||!!feed?.activeTurn;
+ for(const k of kinds){const a=tag('article',''),n=Object.entries(marks).filter(([id,v])=>v.round===s.round&&v.status==='mine'&&id.startsWith(k+'|')).length;a.append(tag('h3',names[k]+(!isSheets||feed?.activeTurn||n?' · '+n+'/2':'')));const rec=recommend(p,state,k);for(const x of rec.slice(0,3))a.append(row(k,x.d,x.reason,''));if(!rec.length)a.append(tag('p',n>=2?'Category filled this turn.':'No eligible ranked option. Review other dates below.'));$('best').append(a)}
  drawLedger(state);
  const k=$('kind').value,f=$('filter').value,ds=f==='rank'?s.rank[k]:Object.keys(p.slots[k]).filter(d=>!dateBlock(p,d)&&!s.rank[k].includes(d)&&!marks[key(k,d)]).sort();$('rows').replaceChildren(...ds.map(d=>row(k,d,'',f)));$('rule').value=state.rule;$('soccer').value=s.soccer;
  for(const input of $('goals').querySelectorAll('input'))if(document.activeElement!==input)input.value=s.goals[input.dataset.month]}
@@ -94,13 +96,15 @@ function drawSupply(){
  }))}
 const expanded=new Set();
 async function start(){const res=await fetch(chrome.runtime.getURL('local-plan.json'));if(!res.ok)throw Error('Personal plan not found.');p=await res.json();bindGuide($('manual-guide'),p);const saved=await chrome.storage.local.get(['desk','undo','board','sourceMode','sheetFeed']);s=saved.desk||{rank:structuredClone(p.rank),goals:{...p.goals},round:1,mark:{},seen:{},soccer:p.soccer||''};s.board=saved.board||{};h=saved.undo||[];source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;
+ localRounds=(await chrome.storage.local.get('draftRoundPlans')).draftRoundPlans?.sheets?.assigned;
  chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;
+ if(changes.draftRoundPlans)localRounds=changes.draftRoundPlans.newValue?.sheets?.assigned;
  const roundChanged=changes.desk&&changes.desk.newValue?.round!==s.round;
  if(roundChanged&&changes.desk.newValue)Object.assign(s,changes.desk.newValue);
  if(changes.board)s.board=changes.board.newValue||{};
  const prev=feed;if(changes.sheetFeed)feed=changes.sheetFeed.newValue;
  if(changes.sourceMode){source=changes.sourceMode.newValue||'schedultary';draw();scan(true)}
- else if(roundChanged||changes.board&&source!=='sheets'||changes.sheetFeed&&source==='sheets'&&prev?.changeAt!==feed?.changeAt)draw();
+ else if(roundChanged||changes.board&&source!=='sheets'||source==='sheets'&&(changes.draftRoundPlans||changes.sheetFeed&&prev?.changeAt!==feed?.changeAt))draw();
  else if(source==='sheets'&&changes.sheetFeed)sheetsStatus.render(feed,true)
  });
  const calendarFrame=$('sidebar-calendar');
@@ -111,7 +115,7 @@ async function start(){const res=await fetch(chrome.runtime.getURL('local-plan.j
  for(const k of kinds)$('ledger-kind').add(opt(k,names[k]));
  for(const id of ['ledger-owner','ledger-kind','ledger-month'])$(id).onchange=()=>drawLedger(readState());
  $('undo').onclick=()=>{if(h.length){Object.assign(s,{holidayRuleOverride:false},JSON.parse(h.pop()));write();draw()}};
- $('next').onclick=()=>act(()=>s.round++);
+ $('next').onclick=()=>{if(feed?.activeTurn)return say('Finish your tracked turn in the full-size Round planner first.');act(()=>s.round++)};
  $('sync').onclick=()=>scan(true);$('clear').onclick=()=>{if(source==='sheets'){say('The Google Sheets feed is refreshed from the workbook.');return}s.seen={};chrome.storage.local.remove('board');write();draw();say('Observations cleared. Current visible category may be read again.')};
  for(const m of Object.keys(s.goals)){const label=tag('label',m+' target $ '),i=document.createElement('input');i.type='number';i.min=0;i.max=50000;i.dataset.month=m;label.append(i);$('goals').append(label)}
  $('prefs').onclick=()=>{const inputs=[...$('goals').querySelectorAll('input')];if(inputs.some(i=>!i.value||!i.checkValidity()))return say('Enter a valid target for each month.');act(()=>{for(const i of inputs)s.goals[i.dataset.month]=+i.value;s.rule=$('rule').value;s.holidayRuleOverride=true;s.soccer=$('soccer').value});say('Preferences saved.')};

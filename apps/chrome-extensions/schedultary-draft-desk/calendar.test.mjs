@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {calendarSlot} from './extension/fit.js';
+import {calendarSlot,dayNotes,chipLabel} from './extension/fit.js';
 import {dateBlock} from './extension/engine.js';
 const d='2030-01-08',p={slots:{day:{[d]:1000},us:{[d]:500},neuro:{[d]:500}},holidays:[],block:[]},s={rank:{day:[],us:[],neuro:[d]},mark:{},seen:{},board:{},round:1,soccer:'2030-03-01',rule:'date'};
 const fit=k=>calendarSlot(p,s,k,d);
@@ -43,3 +43,9 @@ assert.notEqual(calendarSlot(personal,live,'day',saturday).tone,'blocked');
 assert.equal(calendarSlot(personal,live,'day',sunday).tone,'blocked');
 assert.equal(calendarSlot(personal,live,'day',sunday).label,'Yours');
 console.log('Calendar fit tests passed');
+assert.equal(dayNotes(weekPlan,weekState,monday).length,1);
+assert.equal(dayNotes(weekPlan,weekState,tuesday).length,0);
+assert.match(dayNotes(weekPlan,weekState,midSoccer)[0].label,/Possible soccer/);
+assert.match(dayNotes(weekPlan,weekState,'2030-01-17')[0].label,/Possible book club/);
+for(const [tone,label] of [['good','Good fit'],['ideal','#1 pick'],['backup','Backup'],['caution','Birthday']])assert.equal(chipLabel('neuro',{tone,label}),'N PM');
+assert.equal(chipLabel('us',{label:'Yours'}),'US PM · Yours');

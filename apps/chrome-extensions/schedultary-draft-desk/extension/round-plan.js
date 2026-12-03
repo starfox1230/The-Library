@@ -27,7 +27,7 @@ export function roundPlan(plan,s,saved={},length=3){
  const orders=Object.fromEntries(kinds.map(k=>[k,orderedRank(plan,s,k)]));
  const reserved=Object.entries(pins).filter(([,r])=>validRound(r)&&r>=current).map(([id,round])=>({...parse(id),round}));
  const mine=Object.entries(marks).filter(([,v])=>v.status==='mine').map(([id,v])=>{
- const round=[v.round,assigned[id],pins[id]].find(validRound);
+ const round=[v.round,assigned[id]].find(validRound);
  return {...parse(id),round,mode:'confirmed',attributed:!v.round&&!!round};
  });
  const extra=mine.filter(v=>!v.round).sort((a,b)=>a.date.localeCompare(b.date));

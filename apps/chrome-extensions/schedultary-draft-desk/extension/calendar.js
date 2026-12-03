@@ -1,5 +1,5 @@
 import {key,kinds,names,ownership,monthlyAssignments,holidayRuleFor,dateBlock} from './engine.js';
-import {calendarSlot} from './fit.js';
+import {calendarSlot,dayNotes,chipLabel} from './fit.js';
 import {sheetConfig,sheetState,sheetShiftTarget,sheetPollTickMs} from './sheet-feed.js';
 import {bindSheetStatus} from './sheet-status.js';
 import {bindPickReview} from './pick-review.js';
@@ -14,7 +14,7 @@ let p,s,month,type,pick,months,config,source='schedultary',feed,planStorage;cons
 const sheetsStatus=bindSheetStatus($('sheet-status'));
 const pickReview=embedded?null:bindPickReview({container:$('turn-link'),toggle:$('review-toggle'),frame:$('turn-frame')});
 const planner=embedded?null:bindRoundPanel({panel:$('round-planner'),workbench:$('workbench'),toggle:$('plan-toggle'),showDate,openSource,changeRound});
-const calendarState=()=>{const prefs={...s,rule:holidayRuleFor(s)};return source==='sheets'?{...sheetState(prefs,feed),sheetProblem:!!feed?.problem}:prefs};
+const calendarState=()=>{const prefs={...s,rule:holidayRuleFor(s)};return source==='sheets'?{...sheetState(prefs,feed,planStorage?.sheets?.assigned),sheetProblem:!!feed?.problem}:prefs};
 async function openSource(kind,date){
  const sheets=source==='sheets';
  if(sheets&&!sheetShiftTarget(config,kind,date,feed?.board?.[key(kind,date)]))throw Error('No verified Sheets cell for that shift.');
@@ -32,7 +32,8 @@ function showDate(date,kind){
  target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true});
 }
 async function changeRound(delta){
- const {desk}=await chrome.storage.local.get('desk');
+ const {desk,sheetFeed}=await chrome.storage.local.get(['desk','sheetFeed']);
+ if(sheetFeed?.activeTurn){$('plan-message').textContent='Finish the active turn in Google Sheets mode first.';return}
  const {board,...defaults}=s,next=Math.max(1,(desk?.round||s.round||1)+delta);
  await chrome.storage.local.set({desk:{...defaults,...desk,round:next}});
 }
@@ -83,14 +84,14 @@ function monthGrid(m,state,marks,chosen,total){
  const owned=kinds.filter(k=>fits[k].label==='Yours'),hiddenOwned=owned.filter(k=>!chosen.includes(k));
  if(owned.length&&!block)day.classList.add('day-owned');
  for(const k of hiddenOwned)day.append(shiftChip(k,d,'Yours · '+names[k],fits[k].tone,'Yours',fits[k].detail,state.board));
- const note=p.dateNotes?.[d];if(note?.label){
+ const notes=dayNotes(p,state,d);for(const note of notes){
  const badge=el('span',embedded?(note.shortLabel||note.label):note.label,'note');
  badge.title=note.label;day.append(badge);
  }
- const summary=[];for(const k of chosen){const v=fits[k];if(v.tone==='absent')continue;const label=block&&v.label==='Blocked'?names[k]:(chosen.length>1||block?names[k]+' · ':'')+v.label;
- const chip=shiftChip(k,d,v.conflict?names[k]+' blocked':label,v.tone+(v.conflict?' conflict-marker':v.evidence==='Availability unverified'&&['ideal','good','backup','caution'].includes(v.tone)?' unknown':''),v.label,names[k]+': '+v.detail+' '+v.evidence,state.board);
+ const summary=[];for(const k of chosen){const v=fits[k];if(v.tone==='absent')continue;
+ const chip=shiftChip(k,d,chipLabel(k,v),v.tone+(v.conflict?' conflict-marker':v.evidence==='Availability unverified'&&['ideal','good','backup','caution'].includes(v.tone)?' unknown':''),v.label,names[k]+': '+v.label+'. '+v.detail+' '+v.evidence,state.board);
  day.append(chip);summary.push(names[k]+' '+v.label)}
- const descriptions=[block,...hiddenOwned.map(k=>names[k]+' Yours'),...summary].filter(Boolean);if(note?.label)descriptions.push(note.label);
+ const descriptions=[block,...hiddenOwned.map(k=>names[k]+' Yours'),...summary,...notes.map(n=>n.label)].filter(Boolean);
  btn.setAttribute('aria-label',[fmt(d,{month:'long',day:'numeric'}),...descriptions].join('. '));
  btn.onclick=()=>{if(pick)$('calendar').querySelector('[data-date="'+pick+'"] .day-select')?.setAttribute('aria-pressed','false');pick=d;btn.setAttribute('aria-pressed','true');drawDetail($('detail'),state,marks,chosen)};nodes.push(day)
  }grid.append(...nodes);page.append(heading,grid);return page;
@@ -102,8 +103,8 @@ function drawDetail(detail,state,marks,chosen){
  detail.replaceChildren(el('strong',pick?fmt(pick,{weekday:'long',month:'long',day:'numeric'}):'Select a date for shift details.'));
  if(pick){
  const block=dateBlock(p,pick);if(block)detail.append(el('p',block+' · no moonlighting recommended.','date-restriction'));
- if(p.dateNotes?.[pick])detail.append(el('p',p.dateNotes[pick].label));
- for(const k of chosen){const v=calendarSlot(p,state,k,pick,marks);if(v.tone==='absent')continue;const line=el('p','');line.append(el('i',names[k]+' · '+v.label));line.append(document.createTextNode(' '+v.detail));if(!v.conflict)line.append(document.createTextNode(' '+v.evidence+(v.pay!=null?' · $'+v.pay.toLocaleString():'')));
+ for(const note of dayNotes(p,state,pick))detail.append(el('p',note.label));
+ for(const k of chosen){const v=calendarSlot(p,state,k,pick,marks);if(v.tone==='absent')continue;const line=el('p','');line.append(el('i',names[k]+' · '+(v.tone==='caution'?'Tradeoff':v.label)));line.append(document.createTextNode(' '+v.detail));if(!v.conflict)line.append(document.createTextNode(' '+v.evidence+(v.pay!=null?' · $'+v.pay.toLocaleString():'')));
  if(planner&&!block&&v.tone!=='blocked'&&v.label!=='Yours'&&p.slots[k]?.[pick]){
  const button=el('button','Add to round…','plan-add');button.type='button';button.setAttribute('aria-label','Add '+names[k]+' to round');button.onclick=()=>planner.pin(k,pick);line.append(button);
  }
@@ -147,7 +148,7 @@ async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.js
  const prev=feed;if(c.sheetFeed)feed=c.sheetFeed.newValue;
  if(c.sourceMode){source=c.sourceMode.newValue||'schedultary';$('jump-status').textContent='';poll(true)}
  if(c.desk||c.sourceMode||c.board&&source!=='sheets'||c.sheetFeed&&source==='sheets'&&feed?.changeAt!==prev?.changeAt)draw();
- else if(c[roundPanelKey])planner?.update(p,calendarState(),source,planStorage);
+ else if(c[roundPanelKey])draw();
  else if(c.sheetFeed){status();if(source==='sheets'&&!!prev?.problem!==!!feed?.problem)planner?.update(p,calendarState(),source,planStorage)}
  });
  draw();if(!embedded){poll();setInterval(()=>poll(),sheetPollTickMs);document.addEventListener('visibilitychange',()=>poll())}

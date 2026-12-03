@@ -1,4 +1,4 @@
-import {sheetConfig,csvUrl,parseTab,sheetFailure,sheetShiftTarget,sheetCheckDelay,sheetRetryAt,sheetEditorTarget} from './sheet-feed.js';
+import {sheetConfig,csvUrl,parseTab,sheetFailure,sheetShiftTarget,sheetCheckDelay,sheetRetryAt,sheetEditorTarget,sheetTurnBoard} from './sheet-feed.js';
 import {holidayRuleFor,names,kinds} from './engine.js';
 
 import {getFileToken,googleSheetClient,verifiedApply} from './turn-write.js';
@@ -6,13 +6,14 @@ import {getFileToken,googleSheetClient,verifiedApply} from './turn-write.js';
 import {guideStorageKey,guideTarget,orderedGuide,guidePosition} from './manual-guide.js';
 
 let sheetJob=null;
-async function refreshSheet(p,force){
- if(sheetJob)return sheetJob;
+async function refreshSheet(p,force,boundary){
+ if(sheetJob){if(!boundary)return sheetJob;await sheetJob;return refreshSheet(p,force,boundary)}
  sheetJob=(async()=>{
- const {sheetFeed,sourceMode}=await chrome.storage.local.get(['sheetFeed','sourceMode']);
+ const {sheetFeed,sourceMode,desk}=await chrome.storage.local.get(['sheetFeed','sourceMode','desk']);
  if(sourceMode!=='sheets')return false;
  const now=Date.now();
- if(sheetCheckDelay(sheetFeed,force,now))return !sheetFeed?.problem;
+ if(boundary&&(boundary.round!==(desk?.round||1)||(boundary.action==='start'?sheetFeed?.activeTurn:sheetFeed?.activeTurn!==boundary.round)))return false;
+ if((!boundary||sheetFeed?.problem)&&sheetCheckDelay(sheetFeed,force,now))return !sheetFeed?.problem;
  let retryAt=0;
  try{
  const c=sheetConfig(p);
@@ -25,9 +26,11 @@ async function refreshSheet(p,force){
  if(parts.some(part=>part.status==='rejected'))throw Error('Incomplete Sheets response');
  const next=Object.assign({},...parts.map(part=>part.value)),previous=sheetFeed?.board||{};
  const same=Object.keys(next).length===Object.keys(previous).length&&Object.entries(next).every(([id,shift])=>previous[id]?.status===shift.status&&previous[id]?.pay===shift.pay&&previous[id]?.row===shift.row&&previous[id]?.empty===shift.empty&&previous[id]?.assignee===shift.assignee);
- const board=same?previous:Object.fromEntries(Object.entries(next).map(([id,v])=>[id,{...v,at:previous[id]?.status===v.status&&previous[id]?.pay===v.pay&&previous[id]?.assignee===v.assignee?previous[id].at:now}]));
+ const priorTurn=sheetFeed?.activeTurn||null,board=same?previous:sheetTurnBoard(next,previous,priorTurn,now);
+ const activeTurn=boundary?(boundary.action==='start'?boundary.round:null):priorTurn;
+ const finishedTurn=boundary?(boundary.action==='finish'?boundary.round:null):sheetFeed?.finishedTurn||null;
  const completedAt=Date.now();
- await chrome.storage.local.set({sheetFeed:{board,observedAt:completedAt,checkedAt:completedAt,attemptedAt:now,changeAt:same?sheetFeed?.changeAt:now}});
+ await chrome.storage.local.set({sheetFeed:{board,activeTurn,finishedTurn,observedAt:completedAt,checkedAt:completedAt,attemptedAt:now,changeAt:same&&!boundary?sheetFeed?.changeAt:completedAt}});
  return true;
  }catch{
  await chrome.storage.local.set({sheetFeed:sheetFailure(sheetFeed,Date.now(),retryAt)});return false;
@@ -40,6 +43,7 @@ const plan=fetch(chrome.runtime.getURL('local-plan.json')).then(r=>r.json());
 let serial=Promise.resolve();
 async function handle(m){
  const p=await plan;
+ if(m.type==='sheet-turn')return ['start','finish'].includes(m.action)&&Number.isSafeInteger(m.round)&&m.round>0&&refreshSheet(p,true,m);
  if(m.type==='check-claim-auth'||m.type==='apply-turn')return claimAction(p,m);
  if(m.type==='guide-start'||m.type==='guide-move')return guideAction(p,m);
  if(m.type==='sheet-jump')return sheetJump(p,m);
@@ -147,7 +151,8 @@ async function guideAction(p,m){
  return {ok:true,done:index===picks.length};
  }catch(e){return {ok:false,message:e.message||'Could not open the spreadsheet cell.'};}
 }
-chrome.runtime.onMessage.addListener((m,s,reply)=>{if(!['config','observed','refresh-sheet','apply-turn','check-claim-auth','guide-start','guide-move','sheet-jump','sched-jump'].includes(m?.type))return;
+chrome.runtime.onMessage.addListener((m,s,reply)=>{if(!['config','observed','refresh-sheet','sheet-turn','apply-turn','check-claim-auth','guide-start','guide-move','sheet-jump','sched-jump'].includes(m?.type))return;
+ if(m.type==='sheet-turn'&&s.url!==chrome.runtime.getURL('calendar.html'))return;
  if(m.type==='sched-jump'&&s.url!==chrome.runtime.getURL('calendar.html'))return;
  if(m.type==='sheet-jump'&&![chrome.runtime.getURL('calendar.html'),chrome.runtime.getURL('desk.html')].includes(s.url))return;
  if(['apply-turn','check-claim-auth','guide-start'].includes(m.type)&&s.url!==chrome.runtime.getURL('turn.html'))return;

@@ -86,8 +86,20 @@ export function parseRows(rows,k,s,ownerName){
  if(count<({day:30,neuro:80,us:120})[k]||blankPay===count)throw Error('Too few valid rows in '+k);
  return out;
 }
-export function sheetState(s,feed){
- return {...s,board:feed?.board||{},mark:{},seen:{},sheetMode:true};
+export function sheetState(s,feed,assigned={}){
+ const board={...feed?.board};
+ for(const [id,round] of Object.entries(assigned))if(board[id]?.status==='mine'&&!board[id].round&&Number.isSafeInteger(round)&&round>0)board[id]={...board[id],round};
+ return {...s,board,mark:{},seen:{},sheetMode:true,activeTurn:feed?.activeTurn||null,finishedTurn:feed?.finishedTurn||null};
+}
+
+// The workbook has no round history. Attribute only observed transitions across
+// two complete reads, with an explicit personal turn open between them.
+export function sheetTurnBoard(next,previous,activeTurn,now){
+ return Object.fromEntries(Object.entries(next).map(([id,v])=>{
+ const old=previous[id],same=old?.status===v.status&&old?.pay===v.pay&&old?.assignee===v.assignee;
+ const round=v.status!=='mine'?null:old?.status==='mine'?old.round||null:old&&activeTurn?activeTurn:null;
+ return [id,{...v,round,at:same?old.at:now}];
+ }));
 }
 export function sheetLabel(feed){
  if(!feed?.checkedAt)return 'Sheets · waiting for first read';

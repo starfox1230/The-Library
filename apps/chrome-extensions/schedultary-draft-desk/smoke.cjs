@@ -30,6 +30,7 @@ await stored('open');await mock.close();console.log('Passed: MV3 load, manual un
 const cal=await ctx.newPage();await cal.goto('chrome-extension://'+id+'/calendar.html');await cal.locator('.day').first().waitFor();
 const calendarInDesk=page.frameLocator('iframe[title="Shift fit calendar"]');
 await calendarInDesk.locator('.day').first().waitFor();
+assert.equal(await cal.locator('[data-date="2027-01-08"] [data-kind="neuro"]').innerText(),'N PM');
 assert.equal(await cal.locator('#month').inputValue(),'all');
 assert.equal(await cal.locator('#type').inputValue(),'all');
 assert.equal(await calendarInDesk.locator('#month').inputValue(),'all');
@@ -93,7 +94,14 @@ await cal.locator('#month').selectOption(calDate.slice(0,7));assert.equal(await 
 assert.equal(await marker.innerText(),'N PM blocked');
 console.log('Full-size calendar, category filter, navigation, detail, live PM conflict and narrow layout passed.');
 const panel=cal.locator('#round-planner'),roundButton=cal.locator('#plan-toggle');
+await cal.locator('#month').selectOption('all');
+assert.equal(await cal.locator('[data-date="2027-01-04"] .note').count(),0);
+assert.equal(await cal.locator('[data-date="2027-03-02"] .note').innerText(),'Possible soccer practice');
+assert.equal(await cal.locator('[data-date="2027-01-21"] .note').innerText(),'Possible book club');
+await cal.locator('#month').selectOption(calDate.slice(0,7));
 await roundButton.click();assert(await panel.isVisible());
+assert.match(await panel.locator('#turn-counts').innerText(),/N PM 0\/2 · 2 left/);
+assert(await panel.locator('#turn-track').isHidden());
 assert.equal(await cal.locator('#plan-rounds .plan-round').count(),3);
 assert.equal(await cal.locator('#plan-rounds .plan-round[open]').count(),1);
 await panel.locator('#plan-ranked summary').click();
@@ -134,6 +142,33 @@ assert(await schedJumpTab.locator('#dated').evaluate(el=>el.hasAttribute('data-d
 assert.equal(await schedJumpTab.locator('body').getAttribute('data-made-pick'),null);
 await schedJumpTab.close();
 console.log('Round panel, backup ranks, pin persistence, taken-pin warning and non-submitting Schedultary jump passed.');
+// Drive the real buttons/worker with synthetic CSV; no edits or requests to the real workbook.
+await sw.evaluate(p=>{
+ self.fixtureFetch=self.fetch;self.fixtureOwners={};
+ self.fetch=(url,...args)=>{
+ if(!String(url).includes('/gviz/tq?'))return self.fixtureFetch(url,...args);
+ const gid=new URL(url).searchParams.get('gid'),rows=['Weekday,Month,Day,Moonlighter,Pay'];
+ for(let i=0;i<130;i++){const d=new Date(Date.UTC(2027,0,1+i)),u=d.toUTCString();rows.push([u.slice(0,3),u.slice(8,11),d.getUTCDate(),self.fixtureOwners[gid+'|'+i]||'',500].join(','))}
+ return Promise.resolve(new Response(rows.join('\n'),{headers:{'content-type':'text/csv'}}));
+ };
+ self.fixtureOwners[p.googleSheet.tabs.us+'|1']=p.ownerName;
+},p);
+await cal.locator('#source').selectOption('sheets');await roundButton.click();
+await panel.getByRole('button',{name:'Start my turn',exact:true}).click();
+await cal.waitForFunction(()=>document.getElementById('turn-phase').textContent==='Your turn is in progress');
+assert(await panel.locator('#plan-next').isDisabled());
+assert.match(await panel.locator('#turn-counts').innerText(),/US PM 0\/2/);
+await sw.evaluate(p=>{self.fixtureOwners[p.googleSheet.tabs.neuro+'|4']=p.ownerName},p);
+await panel.getByRole('button',{name:'Finish my turn',exact:true}).click();
+await cal.waitForFunction(()=>document.getElementById('turn-phase').textContent==='Turn finished');
+assert.match(await panel.locator('#turn-counts').innerText(),/N PM 1\/2 · 1 left/);
+await panel.locator('#plan-next').click();
+await cal.waitForFunction(()=>document.getElementById('plan-round-count').textContent==='Local round 3');
+assert.match(await panel.locator('#turn-counts').innerText(),/N PM 0\/2 · 2 left/);
+await panel.locator('#plan-earlier').click();await panel.locator('#plan-close').click();
+await cal.locator('#source').selectOption('schedultary');
+await sw.evaluate(async()=>{self.fetch=self.fixtureFetch;await chrome.storage.local.remove('sheetFeed')});
+console.log('Sheets turn baseline, manual pick count, finish and next-round reset passed in Chrome.');
 if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await cal.locator('#source').selectOption('sheets');
  await cal.waitForFunction(()=>/checked|read failed/.test(document.querySelector('#sync-state').textContent),null,{timeout:24000});
