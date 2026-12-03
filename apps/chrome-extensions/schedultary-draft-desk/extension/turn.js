@@ -29,11 +29,13 @@ function authText(t){$('auth-status').textContent=t}
 function paint(picks){
  $('picks').replaceChildren();$('result').hidden=false;$('my-turn').checked=false;$('write-status').textContent='';
  for(const [i,x] of picks.entries()){
- const row=document.createElement('div');row.className='row bar';const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=true;box.id='pick-'+i;
- label.append(box,document.createTextNode(' '+x.name+' · '+date(x.date)+' · '+usd(x.pay)+' · rank '+x.rank));box.onchange=controls;
- const jump=document.createElement('a'),target=guideTarget(plan,x);jump.textContent=target.tab+'!'+target.cell;jump.href=target.url;jump.target='_blank';jump.rel='noopener';
+ const row=document.createElement('div');row.className='row pick-row';
+ const box=document.createElement('input'),label=document.createElement('div'),title=x.name+' · '+date(x.date);
+ box.type='checkbox';box.checked=true;box.id='pick-'+i;box.setAttribute('aria-label','Include '+title);box.onchange=controls;
+ const jump=document.createElement('a'),target=guideTarget(plan,x);jump.textContent=title;jump.href=target.url;jump.target='_blank';jump.rel='noopener';
  bindCellLink(jump,assignee,()=>{const picks=chosen(),index=picks.indexOf(x);return index<0?openGuide([x]):openGuide(picks,index)});
- row.append(label,jump);$('picks').append(row);
+ label.append(jump,document.createTextNode(' · '+usd(x.pay)+' · rank '+x.rank));
+ row.append(box,label);$('picks').append(row);
  }if(!picks.length)$('picks').textContent='No matching open choices in your ranked list.';
 }
 async function review(){

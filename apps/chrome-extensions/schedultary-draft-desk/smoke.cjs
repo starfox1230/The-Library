@@ -73,6 +73,13 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  const turn=await ctx.newPage();await turn.goto('chrome-extension://'+id+'/turn.html');
  await turn.locator('#picks .row').first().waitFor();
  assert.ok(await turn.locator('#picks .row').count()<=6);assert(await turn.locator('#apply').isDisabled());
+ const firstRow=turn.locator('#picks .row').first();
+ const pickTitle=await firstRow.getByRole('link').innerText();
+ assert.match(pickTitle,/^(US Day|Neuro Evening|US PM) · [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/);
+ assert.match(await firstRow.innerText(),/\$[\d,]+ · rank \d+$/);
+ assert.doesNotMatch(await firstRow.innerText(),/!D\d+/);
+ const include=firstRow.getByRole('checkbox',{name:'Include '+pickTitle});
+ await include.uncheck();assert(!(await include.isChecked()));await include.check();
  assert.match(await turn.locator('#picks a').first().getAttribute('href'),/#gid=\d+&range=D\d+$/);
  const first=await turn.locator('#picks a').nth(0).getAttribute('href'),second=await turn.locator('#picks a').nth(1).getAttribute('href');
  const workbookOrigin='https://docs.google.com/spreadsheets/d/'+p.googleSheet.id+'/edit';
@@ -102,6 +109,7 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  const frame=page.frameLocator('#turn-frame');
  const inlineLinks=frame.locator('#picks a');
  await inlineLinks.nth(1).waitFor();
+ assert.match(await inlineLinks.first().innerText(),/ · [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/);
  assert.equal(await page.getByRole('button',{name:'Hide pick review'}).getAttribute('aria-expanded'),'true');
  assert.equal(await frame.locator('#write-setup').isVisible(),false);
  assert(await frame.locator('main').evaluate(el=>el.scrollWidth<=innerWidth));
