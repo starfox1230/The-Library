@@ -1,5 +1,5 @@
-import {sheetConfig,csvUrl,parseTab,sheetFailure,sheetShiftTarget,sheetCheckDelay,sheetRetryAt} from './sheet-feed.js';
-import {holidayRuleFor} from './engine.js';
+import {sheetConfig,csvUrl,parseTab,sheetFailure,sheetShiftTarget,sheetCheckDelay,sheetRetryAt,sheetEditorTarget} from './sheet-feed.js';
+import {holidayRuleFor,names} from './engine.js';
 
 import {getFileToken,googleSheetClient,verifiedApply} from './turn-write.js';
 
@@ -75,28 +75,31 @@ async function claimAction(p,m){
  return result;
  }catch(e){return {ok:false,message:e.message||'Could not prepare the Google Sheets write.'}}
 }
-async function openWorkbookCell(config,url){
- const range=new URLSearchParams(new URL(url).hash.slice(1));
- const msg={type:'sheet-nav-go',workbook:config.id,gid:range.get('gid'),cell:range.get('range')};
+async function openWorkbookCell(config,kind,cell){
+ const gid=String(config.tabs[kind]),workbook=config.id;
+ const msg={type:'sheet-nav-go',workbook,gid,cell,tab:config.tabNames?.[kind]};
+ const send=(id,message)=>chrome.tabs.sendMessage(id,message,{frameId:0}).catch(()=>false);
  const [local,all]=await Promise.all([chrome.tabs.query({currentWindow:true}),chrome.tabs.query({})]);
  const ids=[...new Set([...local.filter(t=>t.active),...local,...all].map(t=>t.id).filter(Number.isInteger))];
- const matches=await Promise.all(ids.map(id=>chrome.tabs.sendMessage(id,{type:'sheet-nav-find',workbook:config.id},{frameId:0}).catch(()=>false)));
- for(const [i,id] of ids.entries()){
- if(!matches[i])continue;
- try{
+ const matches=await Promise.all(ids.map(id=>send(id,{type:'sheet-nav-find',workbook})));
+ const i=matches.findIndex(url=>typeof url==='string');
+ let id;
+ if(i>=0){
+ id=ids[i];
  const tab=await chrome.tabs.update(id,{active:true});
  if(!local.some(t=>t.id===id))await chrome.windows.update(tab.windowId,{focused:true});
- if(await chrome.tabs.sendMessage(id,msg,{frameId:0}))return;
- }catch{}
+ if(await send(id,msg))return;
+ // If Sheets doesn't accept the in-page navigation, both URL fields must target the same worksheet.
+ await chrome.tabs.update(id,{url:sheetEditorTarget(workbook,gid,cell,matches[i]),active:true});
+ }else{
+ id=(await chrome.tabs.create({url:sheetEditorTarget(workbook,gid,cell),active:true})).id;
  }
- const tab=await chrome.tabs.create({url,active:true});
- const alignFirst=(id,change)=>{
- if(id!==tab.id||change.status!=='complete')return;
- cleanup();
- chrome.tabs.sendMessage(id,{...msg,type:'sheet-nav-align'},{frameId:0}).catch(()=>{});
- };
- const cleanup=()=>{clearTimeout(timer);chrome.tabs.onUpdated.removeListener(alignFirst)};
- const timer=setTimeout(cleanup,10000);chrome.tabs.onUpdated.addListener(alignFirst);
+ const until=Date.now()+8000;
+ while(Date.now()<until){
+ if(await send(id,{...msg,type:'sheet-nav-confirm'}))return;
+ await new Promise(resolve=>setTimeout(resolve,180));
+ }
+ throw Error('Could not confirm '+names[kind]+' '+cell+' in Sheets. Verify the worksheet and cell before pasting.');
 }
 async function sheetJump(p,m){
  try{
@@ -105,7 +108,7 @@ async function sheetJump(p,m){
  const config=sheetConfig(p),target=sheetShiftTarget(config,m.kind,m.date,sheetFeed?.board?.[m.kind+'|'+m.date]);
  if(!target)throw Error('This shift no longer has a confirmed row in the Sheets feed.');
  if(sheetFeed.problem)throw Error('The latest Sheets read failed. Use Check now before jumping to a cell.');
- await openWorkbookCell(config,target.url);
+ await openWorkbookCell(config,m.kind,target.cell);
  return {ok:true};
  }catch(e){return {ok:false,message:e.message||'Could not open the spreadsheet cell.'};}
 }
@@ -120,7 +123,7 @@ async function guideAction(p,m){
  const index=guidePosition(picks,sheetFeed?.board,{index:m.index,previous:start?null:old,action:m.action});
  if(index<picks.length){
  const target=guideTarget(p,picks[index]);
- await openWorkbookCell(config,target.url);
+ await openWorkbookCell(config,picks[index].kind,target.cell);
  }
  await chrome.storage.local.set({[guideStorageKey]:{sheetId:config.id,picks,index}});
  return {ok:true,done:index===picks.length};
@@ -129,7 +132,7 @@ async function guideAction(p,m){
 chrome.runtime.onMessage.addListener((m,s,reply)=>{if(!['config','observed','refresh-sheet','apply-turn','check-claim-auth','guide-start','guide-move','sheet-jump'].includes(m?.type))return;
  if(m.type==='sheet-jump'&&![chrome.runtime.getURL('calendar.html'),chrome.runtime.getURL('desk.html')].includes(s.url))return;
  if(['apply-turn','check-claim-auth','guide-start'].includes(m.type)&&s.url!==chrome.runtime.getURL('turn.html'))return;
- if(m.type==='guide-move'&&![chrome.runtime.getURL('desk.html'),chrome.runtime.getURL('turn.html')].includes(s.url))return;
+ if(m.type==='guide-move'&&!['desk.html','calendar.html','turn.html'].some(page=>s.url===chrome.runtime.getURL(page)))return;
  if(m.type==='refresh-sheet'){
  if(!s.url?.startsWith(chrome.runtime.getURL('')))return;
  // Views share one in-flight read and do not queue behind each other's polling ticks.

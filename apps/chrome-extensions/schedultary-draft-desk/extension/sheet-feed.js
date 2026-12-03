@@ -40,7 +40,17 @@ export function csvUrl(s,k){
 }
 export function assigneeCell(config,kind,row){
  const cell='D'+row;
- return {cell,url:'https://docs.google.com/spreadsheets/d/'+config.id+'/edit#gid='+config.tabs[kind]+'&range='+cell};
+ return {cell,url:sheetEditorTarget(config.id,config.tabs[kind],cell)};
+}
+export function sheetEditorTarget(workbook,gid,cell,current){
+ const fallback=new URL('https://docs.google.com/spreadsheets/d/'+workbook+'/edit');
+ let base=fallback;
+ if(current){
+ const u=new URL(current),id=u.pathname.match(/^\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]+)(?:\/u\/\d+)?\/edit\/?$/)?.[1];
+ if(u.origin===fallback.origin&&id===workbook)base=u;
+ }
+ base.searchParams.set('gid',gid);base.hash='gid='+gid+'&range='+cell;
+ return base.href;
 }
 export function sheetShiftTarget(config,kind,date,entry){
  if(!config||!['day','neuro','us'].includes(kind)||!/^\d{4}-\d\d-\d\d$/.test(date)||date<config.start||date>config.end)return null;

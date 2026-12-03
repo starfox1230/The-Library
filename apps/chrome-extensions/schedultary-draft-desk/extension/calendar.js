@@ -2,6 +2,8 @@ import {key,kinds,names,ownership,monthlyAssignments,holidayRuleFor} from './eng
 import {calendarSlot} from './fit.js';
 import {sheetConfig,sheetState,sheetShiftTarget,sheetPollTickMs} from './sheet-feed.js';
 import {bindSheetStatus} from './sheet-status.js';
+import {bindPickReview} from './pick-review.js';
+import {bindGuide} from './manual-guide.js';
 import {bindCellLink,copyAssignee} from './cell-clipboard.js';
 const $=id=>document.getElementById(id), el=(t,v,c)=>{const n=document.createElement(t);n.textContent=v;if(c)n.className=c;return n};
 const dt=d=>new Date(d+'T12:00Z'),fmt=(d,options)=>dt(d).toLocaleDateString('en-US',{...options,timeZone:'UTC'});
@@ -9,6 +11,7 @@ const monthName=m=>fmt(m+'-01',{month:'long',year:'numeric'});
 const payFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2});
 let p,s,month,type,pick,months,config,source='schedultary',feed;const embedded=window.parent!==window;
 const sheetsStatus=bindSheetStatus($('sheet-status'));
+const pickReview=embedded?null:bindPickReview({container:$('turn-link'),toggle:$('review-toggle'),frame:$('turn-frame')});
 function shiftChip(kind,date,label,tone,stateLabel,detail,board){
  const target=source==='sheets'?sheetShiftTarget(config,kind,date,board?.[key(kind,date)]):null;
  const chip=el(target?'a':'span',label,tone+(target?' shift-link':''));
@@ -81,9 +84,16 @@ function draw(){
  }
  if(all&&window.scrollY!==y)window.scrollTo({top:y,behavior:'instant'});
 }
-function status(){$('turn-link').hidden=source!=='sheets';$('shift-help').hidden=source!=='sheets';sheetsStatus.render(feed,!embedded&&source==='sheets')}
+function status(){
+ if(pickReview)pickReview.render(source==='sheets');else $('turn-link').hidden=source!=='sheets';
+ $('shift-help').hidden=source!=='sheets';sheetsStatus.render(feed,!embedded&&source==='sheets');
+}
 function poll(force=false){if(!embedded&&source==='sheets'&&!document.hidden)chrome.runtime.sendMessage({type:'refresh-sheet',force}).catch(()=>{})}
 async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.json'))).json();const saved=await chrome.storage.local.get(['desk','board','sourceMode','sheetFeed']);const defaults={rank:p.rank,goals:p.goals,mark:{},seen:{},round:1,soccer:p.soccer};
+ if(embedded){
+ $('review-toggle').removeAttribute('aria-controls');$('review-toggle').removeAttribute('aria-expanded');
+ $('review-toggle').onclick=()=>window.parent.postMessage({kind:'show-pick-review'},location.origin);
+ }else bindGuide($('manual-guide'),p);
  try{config=sheetConfig(p)}catch{} // An unconfigured workbook must not affect Schedultary mode.
  source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;
  s={...defaults,...saved.desk,board:saved.board||{}};months=Object.keys(s.goals).sort();month='all';type='all';

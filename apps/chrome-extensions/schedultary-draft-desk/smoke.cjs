@@ -124,12 +124,29 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  assert.match(await turn.locator('#picks a').first().getAttribute('href'),/#gid=\d+&range=D\d+$/);
  const first=await turn.locator('#picks a').nth(0).getAttribute('href'),second=await turn.locator('#picks a').nth(1).getAttribute('href');
  const workbookOrigin='https://docs.google.com/spreadsheets/d/'+p.googleSheet.id+'/edit';
- const accountUrl=workbookOrigin+'?authuser=1&gid=0',inWorkbook=url=>accountUrl+new URL(url).hash;
+ const tabs=Object.entries(p.googleSheet.tabs).map(([kind,gid])=>({gid,tab:p.googleSheet.tabNames[kind]}));
+ const accountUrl=workbookOrigin+'?authuser=1&gid=0',inWorkbook=url=>workbookOrigin+'?authuser=1&gid='+new URL(url).searchParams.get('gid')+new URL(url).hash;
  await ctx.route(workbookOrigin+'*',route=>route.fulfill({contentType:'text/html',body:`<title>Manual guide test</title><input id="t-name-box" readonly><div class="grid-container"><div class="native-scrollbar-x" style="overflow:auto;width:120px"><div style="width:500px;height:10px"></div></div></div><script>
- const bar=document.querySelector('.native-scrollbar-x'),nameBox=document.getElementById('t-name-box');
- function select(){nameBox.value=new URLSearchParams(location.hash.slice(1)).get('range')||'A1';bar.scrollLeft=120;}
+ const tabs=${JSON.stringify(tabs)},grid=document.querySelector('.grid-container'),bar=grid.firstElementChild,nameBox=document.getElementById('t-name-box');
+ function select(){
+ // Reproduce the observed Sheets bug: a hash-only jump changes the cell, not the selected worksheet.
+ const gid=new URL(location.href).searchParams.get('gid'),cell=new URLSearchParams(location.hash.slice(1)).get('range');
+ grid.id=gid+'-grid-container';nameBox.value=cell||'A1';bar.scrollLeft=120;
+ for(const tab of document.querySelectorAll('.docs-sheet-tab'))tab.classList.toggle('docs-sheet-active-tab',tab.dataset.gid===gid);
+ }
+ for(const item of tabs){
+ const tab=document.createElement('div'),label=document.createElement('span');tab.className='docs-sheet-tab';tab.dataset.gid=item.gid;
+ label.className='docs-sheet-tab-name';label.textContent=item.tab;tab.append(label);document.body.append(tab);
+ tab.onclick=()=>{if(document.body.dataset.ignoreSwitch)return;const url=new URL(location.href);url.searchParams.set('gid',item.gid);url.hash='gid='+item.gid;history.replaceState(null,'',url);select()};
+ }
  select();addEventListener('hashchange',select);
  </script>`}));
+ const verifyJump=async(book,url)=>{
+ const dest=new URL(url),gid=dest.searchParams.get('gid'),cell=new URLSearchParams(dest.hash.slice(1)).get('range');
+ await book.waitForURL(inWorkbook(url));
+ await book.waitForFunction(({gid,cell})=>document.querySelector('.grid-container')?.id===gid+'-grid-container'&&document.getElementById('t-name-box')?.value===cell,{gid,cell});
+ assert.equal(await book.locator('.docs-sheet-active-tab .docs-sheet-tab-name').innerText(),tabs.find(t=>t.gid===Number(gid)).tab);
+ };
  const workbook=await ctx.newPage();await workbook.goto(accountUrl);
  await workbook.evaluate(()=>document.body.dataset.sameDocument='yes');
  const probe=await ctx.newPage();await probe.setContent('<textarea id="clip-probe"></textarea>');
@@ -142,7 +159,7 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await turn.bringToFront();
  const tabsAtStart=ctx.pages().length;
  await turn.getByRole('button',{name:'Open first pick →'}).click();
- await workbook.waitForURL(inWorkbook(first));
+ await verifyJump(workbook,first);
  await workbook.waitForFunction(()=>document.querySelector('.native-scrollbar-x').scrollLeft===0);
  assert.equal(await workbook.locator('body').getAttribute('data-same-document'),'yes');
  assert.equal(await workbook.locator('#t-name-box').inputValue(),new URLSearchParams(new URL(first).hash.slice(1)).get('range'));
@@ -152,7 +169,7 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await page.bringToFront();
  await guide.getByRole('button',{name:'Next pick →'}).click();await workbook.waitForURL(inWorkbook(second));
  await pasteName();
- assert.match(await guide.locator('.guide-info').innerText(),/^2 \/ /);
+ await page.waitForFunction(()=>document.querySelector('#manual-guide .guide-info').textContent.startsWith('2 / '));
  await page.bringToFront();
  await guide.getByRole('button',{name:'Previous pick'}).click();await workbook.waitForURL(inWorkbook(first));
  await page.setViewportSize({width:335,height:740});
@@ -184,12 +201,32 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await page.bringToFront();
  await page.waitForFunction(()=>document.querySelector('#manual-guide .guide-info').textContent.startsWith('2 / '));
  await guide.getByRole('button',{name:'Previous pick'}).click();await workbook.waitForURL(inWorkbook(inlineFirst));
+ await page.waitForFunction(()=>document.querySelector('#manual-guide .guide-info').textContent.startsWith('1 / '));
  await guide.getByRole('button',{name:'Next pick →'}).click();await workbook.waitForURL(inWorkbook(inlineSecond));
  await sw.evaluate(sheetFeed=>chrome.storage.local.set({sheetFeed}),saved);
  assert.equal(ctx.pages().length,tabsBefore,'Direct link and guide moves reuse the same workbook tab');
  await page.getByRole('button',{name:'Hide pick review'}).click();
  assert(await page.locator('#turn-frame').isHidden());
  assert(await guide.isVisible(),'Guided navigation stays available after closing review');
+ const reviewTabCount=ctx.pages().length;
+ await cal.getByRole('button',{name:'Review my picks',exact:true}).click();
+ const fullReview=cal.frameLocator('#turn-frame');
+ await fullReview.locator('#picks a').first().waitFor();
+ const fullStart=await fullReview.locator('#picks a').first().getAttribute('href');
+ await fullReview.getByRole('button',{name:'Open first pick →'}).click();
+ await verifyJump(workbook,fullStart);
+ const calGuide=cal.locator('#manual-guide');
+ await cal.waitForFunction(()=>document.querySelector('#manual-guide .guide-info').textContent.startsWith('1 / '));
+ const fullNext=await fullReview.locator('#picks a').nth(1).getAttribute('href');
+ await calGuide.getByRole('button',{name:'Next pick →'}).click();
+ await verifyJump(workbook,fullNext);
+ await cal.getByRole('button',{name:'Hide pick review'}).click();
+ assert(await cal.locator('#turn-frame').isHidden());
+ assert.equal(ctx.pages().length,reviewTabCount,'Full-size calendar review never opens another tab');
+ await calendarInDesk.getByRole('button',{name:'Review my picks',exact:true}).click();
+ await page.locator('#turn-frame').waitFor({state:'visible'});
+ assert.equal(ctx.pages().length,reviewTabCount,'Embedded calendar review opens in the sidebar');
+ await page.getByRole('button',{name:'Hide pick review'}).click();
  await workbook.close();
  // With no remembered guide tab, the active workbook is the browser tab beside the sidebar.
  const activeBook=await ctx.newPage();await activeBook.goto(accountUrl);
@@ -215,16 +252,32 @@ if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  assert.match(detail,/US PM/);
  const queueBefore=await sw.evaluate(()=>chrome.storage.local.get('manualPickGuide'));
  for(const kind of ['us','neuro']){
- const link=jumpCell.locator('.shift-link[data-kind="'+kind+'"]'),expected=workbookOrigin+'#gid='+p.googleSheet.tabs[kind]+'&range=D'+f.board[kind+'|'+jumpDate].row;
+ const gid=p.googleSheet.tabs[kind],link=jumpCell.locator('.shift-link[data-kind="'+kind+'"]'),expected=workbookOrigin+'?gid='+gid+'#gid='+gid+'&range=D'+f.board[kind+'|'+jumpDate].row;
  await cal.bringToFront();
  assert.equal(await link.getAttribute('href'),expected);
  await link.hover();assert.equal(await link.evaluate(n=>getComputedStyle(n).outlineStyle),'solid');
  if(kind==='neuro')await link.press('Enter');else await link.click();
- await activeBook.waitForURL(inWorkbook(expected));
+ await verifyJump(activeBook,expected);
  await pasteName();
  assert.equal(await cal.locator('#detail').innerText(),detail,'Opening a shift leaves the date details in place');
  }
  assert.deepEqual(await sw.evaluate(()=>chrome.storage.local.get('manualPickGuide')),queueBefore);
+ const destinations={};
+ for(const [kind,gid] of Object.entries(p.googleSheet.tabs)){
+ const pick=Object.entries(f.board).find(([key,v])=>key.startsWith(kind+'|')&&v.pay>0&&v.status!=='unavailable');
+ destinations[kind]={date:pick[0].split('|')[1],url:workbookOrigin+'?gid='+gid+'#gid='+gid+'&range=D'+pick[1].row};
+ }
+ // Exercise all six directed cross-tab jumps and a repeated cell. Simulate a refused tab click once.
+ const go=async kind=>{
+ const {date,url}=destinations[kind];
+ const result=await cal.evaluate(args=>chrome.runtime.sendMessage(args),{type:'sheet-jump',kind,date});
+ assert.ok(result?.ok,result?.message);
+ await verifyJump(activeBook,url);
+ };
+ for(const kind of ['day','us','neuro','day','neuro','us','day','day'])await go(kind);
+ await activeBook.evaluate(()=>{document.body.dataset.ignoreSwitch='yes'});
+ await go('neuro');
+ assert.equal(await activeBook.locator('body').getAttribute('data-ignore-switch'),null,'Fallback navigates the same tab with the correct query gid');
  const compact=page.frameLocator('iframe[title="Shift fit calendar"]');
  await compact.locator('#month').selectOption(jumpDate.slice(0,7));
  await compact.locator('#type').selectOption('all');

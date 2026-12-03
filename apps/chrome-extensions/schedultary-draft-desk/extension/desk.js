@@ -4,9 +4,11 @@ import {bindSheetStatus} from './sheet-status.js';
 import {bindGuide} from './manual-guide.js';
 import {bindCellLink,copyAssignee} from './cell-clipboard.js';
 import {ledgerRows,ledgerTotals} from './ledger.js';
+import {bindPickReview} from './pick-review.js';
 const $=id=>document.getElementById(id),date=d=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}),money=n=>'$'+n.toLocaleString(),say=t=>$('notice').textContent=t;
 const opt=(v,t)=>new Option(t,v);let p,s,h=[],busy=false,source='schedultary',feed;
 const sheetsStatus=bindSheetStatus($('sheet-status'));
+const pickReview=bindPickReview({container:$('turn-link'),toggle:$('review-toggle'),frame:$('turn-frame')});
 const readState=()=>{const prefs={...s,rule:holidayRuleFor(s)};return source==='sheets'?sheetState(prefs,feed):prefs};
 function tag(t,v){const n=document.createElement(t);n.textContent=v;return n}
 function button(t,fn,c){const b=tag('button',t);b.onclick=fn;if(c)b.className=c;return b}
@@ -18,14 +20,6 @@ function row(k,d,why,mode){const id=key(k,d),box=tag('div','');box.className='ro
  const arr=s.rank[k],i=arr.indexOf(d);
  if(mode==='rank'){for(const [v,j]of [['↑',i-1],['↓',i+1]]){const b=button(v,()=>act(()=>{[arr[i],arr[j]]=[arr[j],arr[i]]}));b.disabled=!arr[j];a.append(b)}a.append(button('Park',()=>act(()=>arr.splice(i,1))))}
  if(mode==='available')a.append(button('Rank',()=>act(()=>arr.push(d))));box.append(a);return box}
-function showReview(open){
- const enabled=source==='sheets',frame=$('turn-frame'),toggle=$('review-toggle');
- $('turn-link').hidden=!enabled;
- if(open&&enabled&&!frame.hasAttribute('src'))frame.src='turn.html';
- frame.hidden=!enabled||!open;
- toggle.setAttribute('aria-expanded',String(!frame.hidden));
- toggle.textContent=frame.hidden?'Review my picks':'Hide pick review';
-}
 const ledgerMonth=m=>new Date(m+'-15T12:00Z').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'});
 function ledgerSummary(rows){
  const {counts,pay,missingPay}=ledgerTotals(rows);
@@ -72,7 +66,7 @@ function drawLedger(state){
  }));
  host.scrollTop=scroll;
 }
-function draw(){showReview(!$('turn-frame').hidden);drawSupply();const state=readState(),marks=ownership(state),sum=monthly(p,state),isSheets=source==='sheets';$('source').value=source;$('sync').hidden=$('live').hidden=isSheets;sheetsStatus.render(feed,isSheets);$('source-help').textContent=isSheets?'Checks about every '+sheetCheckIntervalMs/1000+' seconds while visible. Use Check now if a change hasn’t appeared yet.':'Dated picks update automatically from the visible draft. Make actual picks in Schedultary.';$('months').replaceChildren(...Object.keys(s.goals).sort().map(m=>{const n=tag('div',new Date(m+'-15T12:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+' '+money(sum[m]||0)+' / '+money(s.goals[m]));n.className='chip';return n}));$('round').textContent='Your turn '+s.round;$('undo').disabled=!h.length;$('best').replaceChildren();
+function draw(){pickReview.render(source==='sheets');drawSupply();const state=readState(),marks=ownership(state),sum=monthly(p,state),isSheets=source==='sheets';$('source').value=source;$('sync').hidden=$('live').hidden=isSheets;sheetsStatus.render(feed,isSheets);$('source-help').textContent=isSheets?'Checks about every '+sheetCheckIntervalMs/1000+' seconds while visible. Use Check now if a change hasn’t appeared yet.':'Dated picks update automatically from the visible draft. Make actual picks in Schedultary.';$('months').replaceChildren(...Object.keys(s.goals).sort().map(m=>{const n=tag('div',new Date(m+'-15T12:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+' '+money(sum[m]||0)+' / '+money(s.goals[m]));n.className='chip';return n}));$('round').textContent='Your turn '+s.round;$('undo').disabled=!h.length;$('best').replaceChildren();
  for(const k of kinds){const a=tag('article',''),n=Object.entries(marks).filter(([id,v])=>v.round===s.round&&v.status==='mine'&&id.startsWith(k+'|')).length;a.append(tag('h3',names[k]+(source==='sheets'?'':(' · '+n+'/2'))));const rec=recommend(p,state,k);for(const x of rec.slice(0,3))a.append(row(k,x.d,x.reason,''));if(!rec.length)a.append(tag('p',n>=2?'Category filled this turn.':'No eligible ranked option. Review other dates below.'));$('best').append(a)}
  drawLedger(state);
  const k=$('kind').value,f=$('filter').value,ds=f==='rank'?s.rank[k]:Object.keys(p.slots[k]).filter(d=>!s.rank[k].includes(d)&&!marks[key(k,d)]).sort();$('rows').replaceChildren(...ds.map(d=>row(k,d,'',f)));$('rule').value=state.rule;$('soccer').value=s.soccer;
@@ -101,11 +95,9 @@ function drawSupply(){
 const expanded=new Set();
 async function start(){const res=await fetch(chrome.runtime.getURL('local-plan.json'));if(!res.ok)throw Error('Personal plan not found.');p=await res.json();bindGuide($('manual-guide'),p);const saved=await chrome.storage.local.get(['desk','undo','board','sourceMode','sheetFeed']);s=saved.desk||{rank:structuredClone(p.rank),goals:{...p.goals},round:1,mark:{},seen:{},soccer:p.soccer||''};s.board=saved.board||{};h=saved.undo||[];source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;
  chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;if(changes.board)s.board=changes.board.newValue||{};const prev=feed;if(changes.sheetFeed)feed=changes.sheetFeed.newValue;if(changes.sourceMode){source=changes.sourceMode.newValue||'schedultary';draw();scan(true)}else if(changes.board&&source!=='sheets'||changes.sheetFeed&&source==='sheets'&&prev?.changeAt!==feed?.changeAt)draw();else if(source==='sheets'&&changes.sheetFeed)sheetsStatus.render(feed,true)});
- const frame=$('turn-frame');
- $('review-toggle').onclick=()=>showReview(frame.hidden);
+ const calendarFrame=$('sidebar-calendar');
  window.addEventListener('message',e=>{
- const height=e.data?.height;
- if(e.source===frame.contentWindow&&e.origin===location.origin&&e.data?.kind==='review-height'&&Number.isFinite(height)&&height>0&&height<=5000)frame.style.height=Math.ceil(height)+'px';
+ if(e.source===calendarFrame.contentWindow&&e.origin===location.origin&&e.data?.kind==='show-pick-review'&&source==='sheets')pickReview.open();
  });
  $('source').onchange=e=>{chrome.storage.local.set({sourceMode:e.target.value})};for(const k of kinds)$('kind').add(opt(k,names[k]));$('kind').onchange=$('filter').onchange=draw;
  for(const k of kinds)$('ledger-kind').add(opt(k,names[k]));
