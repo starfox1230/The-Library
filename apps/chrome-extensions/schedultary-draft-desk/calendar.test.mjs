@@ -21,6 +21,8 @@ const weekFit=d=>calendarSlot(weekPlan,weekState,'us',d);
 assert.equal(weekFit(monday).tone,'good');assert.equal(weekFit(tuesday).tone,'good');
 assert.equal(weekFit(midSoccer).label,'Soccer?');
 weekState.rank.us.push(monday);assert.equal(weekFit(monday).tone,'ideal');
+weekPlan.dateNotes={[monday]:{label:'Personal reminder',shortLabel:'Reminder'}};
+assert.equal(weekFit(monday).tone,'ideal');assert.equal(weekFit(monday).note,'Personal reminder');
 weekState.board['us|'+tuesday]={status:'taken'};assert.equal(weekFit(tuesday).label,'Taken');
 weekState.board['us|2030-01-09']={status:'open',pay:420,row:7};weekState.sheetMode=true;
 assert.notEqual(weekFit('2030-01-09').tone,'absent');

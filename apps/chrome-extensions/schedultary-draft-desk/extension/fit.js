@@ -21,7 +21,7 @@ export function calendarSlot(p,s,k,d,marks=ownership(s)){
  const turn=Object.entries(marks).filter(([,v])=>v.status==='mine'&&v.round===s.round).map(([id])=>id);
  const held=turn.map(id=>{const [kind,date]=id.split('|');return {kind,date}});
  if(turn.filter(x=>x.startsWith(k+'|')).length>=2||holidayLimitBlocks(p,s.rule,held,{kind:k,date:d}))return make('wait','Next turn','Your current round limit applies. This is not a permanent conflict.');
- if(note?.preferOff)return make('caution','Birthday','Prefer to keep this date free; it is not a hard block.');
+ if(note?.preferOff)return make('caution',note.shortLabel||'Prefer off','Prefer to keep this date free; it is not a hard block.');
  const practice=(w===1||w===2)&&s.soccer&&d>=s.soccer&&!p.block.includes(d);
  const laterThu=w===4&&+d.slice(-2)>14, outside=p.block.some(x=>x.slice(0,7)===d.slice(0,7))&&!p.block.includes(d);
  if(rank)return make('ideal','#'+rank+' pick','On your '+names[k]+' rank list.'+(practice?' Possible soccer practice.':'')+(laterThu?' Possible book club.':''));

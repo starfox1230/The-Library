@@ -41,6 +41,14 @@ const goalSuffix=(d,k)=>p.shiftGoals?.[d.slice(0,7)]?.[k]!=null?'/'+p.shiftGoals
 const noShifts=cal.locator('[data-date="2027-01-01"]');assert.equal(await noShifts.locator('[data-kind]').count(),0);
 assert.equal(await noShifts.locator('.day-select').getAttribute('aria-label'),'January 1');
 await noShifts.click();assert.equal(await cal.locator('#detail p').count(),0);
+for(const [date,note] of Object.entries(p.dateNotes||{}).filter(([,note])=>note.shortLabel&&!note.preferOff)){
+ const fullDay=cal.locator('[data-date="'+date+'"]'),compactNote=calendarInDesk.locator('[data-date="'+date+'"] .note');
+ assert.equal(await compactNote.innerText(),note.shortLabel);
+ assert.equal(await compactNote.getAttribute('title'),note.label);
+ assert.equal(await fullDay.locator('.note').innerText(),note.label);
+ await fullDay.locator('.day-select').click();
+ assert((await cal.locator('#detail').innerText()).includes(note.label));
+}
 for(const [d,reason] of [['2027-01-03','Sunday'],['2027-02-12','Recovery'],['2027-05-01','On call'],['2027-05-02','On call']]){
  const protectedDay=cal.locator('[data-date="'+d+'"]');
  assert.equal(await protectedDay.locator('.day-block-label').innerText(),reason);

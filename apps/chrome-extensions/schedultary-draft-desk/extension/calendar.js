@@ -83,11 +83,14 @@ function monthGrid(m,state,marks,chosen,total){
  const owned=kinds.filter(k=>fits[k].label==='Yours'),hiddenOwned=owned.filter(k=>!chosen.includes(k));
  if(owned.length&&!block)day.classList.add('day-owned');
  for(const k of hiddenOwned)day.append(shiftChip(k,d,'Yours · '+names[k],fits[k].tone,'Yours',fits[k].detail,state.board));
- const note=p.dateNotes?.[d];if(note)day.append(el('span',embedded?'Birthday':note.label,'note'));
+ const note=p.dateNotes?.[d];if(note?.label){
+ const badge=el('span',embedded?(note.shortLabel||note.label):note.label,'note');
+ badge.title=note.label;day.append(badge);
+ }
  const summary=[];for(const k of chosen){const v=fits[k];if(v.tone==='absent')continue;const label=block&&v.label==='Blocked'?names[k]:(chosen.length>1||block?names[k]+' · ':'')+v.label;
  const chip=shiftChip(k,d,v.conflict?names[k]+' blocked':label,v.tone+(v.conflict?' conflict-marker':v.evidence==='Availability unverified'&&['ideal','good','backup','caution'].includes(v.tone)?' unknown':''),v.label,names[k]+': '+v.detail+' '+v.evidence,state.board);
  day.append(chip);summary.push(names[k]+' '+v.label)}
- const descriptions=[block,...hiddenOwned.map(k=>names[k]+' Yours'),...summary].filter(Boolean);if(note)descriptions.push(note.label);
+ const descriptions=[block,...hiddenOwned.map(k=>names[k]+' Yours'),...summary].filter(Boolean);if(note?.label)descriptions.push(note.label);
  btn.setAttribute('aria-label',[fmt(d,{month:'long',day:'numeric'}),...descriptions].join('. '));
  btn.onclick=()=>{if(pick)$('calendar').querySelector('[data-date="'+pick+'"] .day-select')?.setAttribute('aria-pressed','false');pick=d;btn.setAttribute('aria-pressed','true');drawDetail($('detail'),state,marks,chosen)};nodes.push(day)
  }grid.append(...nodes);page.append(heading,grid);return page;
