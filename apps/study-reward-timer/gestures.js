@@ -67,7 +67,7 @@
     });
     document.addEventListener('pointercancel',cancelAll);
     completeButton.addEventListener('pointerdown',event=> {
-      if(!holdEnabled()||!event.isPrimary||event.button!==0||pointers.size>1||!canInteract())return;
+      if(!holdEnabled()||completeKey!==null||!event.isPrimary||event.button!==0||pointers.size>1||!canInteract())return;
       event.preventDefault();clearTap();
       if(hold.start()){completePointer=event.pointerId;completeButton.setPointerCapture(event.pointerId);}
     });
@@ -78,7 +78,24 @@
       event.preventDefault();if(!event.repeat&&completeKey===null&&canInteract()&&hold.start())completeKey=event.code;
     });
     completeButton.addEventListener('keyup',event=>{if(completeKey===event.code){event.preventDefault();completeKey=null;hold.release();}});
-    completeButton.addEventListener('blur',()=>{if(completeKey!==null){completeKey=null;hold.cancel();}});
+    completeButton.addEventListener('blur',()=>{if(completeKey!==null&&completeKey!=='F4'){completeKey=null;hold.cancel();}});
+    // F4 uses the same one-second hold and progress as pressing Complete.
+    const isF4 = event => event.code==='F4' || event.key==='F4';
+    window.addEventListener('keydown',event=> {
+      if(!isF4(event)||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing||
+         !holdEnabled()||completeButton.hidden||!canInteract()||
+         event.target?.closest?.('input,textarea,select,[contenteditable],[role="textbox"]'))return;
+      event.preventDefault();
+      if(event.repeat||completeKey!==null||completePointer!==null)return;
+      clearTap();
+      if(hold.start())completeKey='F4';
+    },true);
+    window.addEventListener('keyup',event=> {
+      if(!isF4(event)||completeKey!=='F4')return;
+      event.preventDefault();
+      completeKey=null;
+      hold.release();
+    },true);
     face.addEventListener('keydown',event=> {
       if(!['Space','Enter'].includes(event.code)||event.repeat||!canInteract())return;
       event.preventDefault();event.stopPropagation();if(event.shiftKey)openDuration();else toggle();
