@@ -19,9 +19,27 @@ body[data-theme] .app .icon-button{color:var(--timer-secondary)}
 body[data-theme] .app .modality-badge{color:var(--timer-accent);border-color:var(--timer-edge);background:var(--timer-soft-glow)}
 body[data-theme] .app .main-button{background:linear-gradient(130deg,var(--timer-button-a),var(--timer-button-b));color:var(--timer-ink);border-color:var(--timer-edge);box-shadow:0 0 28px var(--timer-soft-glow),inset 0 1px 0 #ffffff88}
 body[data-theme] .app .main-button:hover{box-shadow:0 0 40px var(--timer-glow),inset 0 1px 0 #ffffff88}
-body[data-theme] .app .complete:before{background:linear-gradient(100deg,var(--timer-hold-a),var(--timer-hold-b))}
-body[data-theme] .app .complete.holding{box-shadow:0 0 35px var(--timer-glow),inset 0 0 0 1px var(--timer-accent)}
-body[data-theme] .app .complete.holding:after{background:var(--timer-text);box-shadow:0 0 18px 5px var(--timer-glow)}
+/* A fixed violet sweep keeps the hold visible against every countdown palette. */
+body[data-theme] .app .complete.holding{
+  background:#241642;color:#fcf6ff;border-color:#b98dff;
+  box-shadow:0 0 28px #994cff75,inset 0 0 0 1px #e9c4ff60;
+}
+body[data-theme] .app .complete.holding>span,body[data-theme] .app .complete.holding>svg{position:relative;z-index:1}
+body[data-theme] .app .complete.holding>span{text-shadow:0 1px 4px #1d073f}
+body[data-theme] .app .complete.holding:before{
+  z-index:0;transform:none;
+  background:repeating-linear-gradient(115deg,transparent 0 20px,#ead4ff16 20px 24px,transparent 24px 36px),linear-gradient(100deg,#4925a1,#6532c4 56%,#7644ca);
+  background-size:72px 100%,100% 100%;
+  clip-path:inset(0 calc(100% - var(--hold-progress,0)*100%) 0 0);
+  animation:hold-violet-sheen 950ms linear both;pointer-events:none;
+}
+body[data-theme] .app .complete.holding:after{
+  width:27px;transform:translateX(-100%);z-index:0;
+  background:linear-gradient(90deg,transparent 0%,#d2a0ff66 72%,#f5dbff 96%,#fff 100%);
+  box-shadow:9px 0 21px -7px #d397ffb0;
+  opacity:min(1,calc(var(--hold-progress,0)*18));
+}
+@keyframes hold-violet-sheen{from{background-position:0 0,0 0}to{background-position:72px 0,0 0}}
 body[data-theme] .app .fund{background:linear-gradient(135deg,var(--timer-panel-a),var(--timer-panel-b));border-color:var(--timer-edge);box-shadow:inset 0 1px 0 #ffffff08}
 body[data-theme] .app .deck{color:var(--timer-secondary)}
 body[data-theme] .app .deck .screen{fill:var(--timer-panel-b);stroke:var(--timer-accent)}
