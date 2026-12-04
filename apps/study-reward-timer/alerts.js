@@ -14,44 +14,77 @@
   }
   function create({haptics,navigator,getState,elapsed,status=()=>{},onAlarm=()=>{},clock=Date.now,env=globalThis}) {
     const player=haptics.createPlayer(navigator);
-    const bell=env.Audio?new env.Audio():null;
-    if(bell){bell.loop=true;bell.preload='auto';}
-    let bellLoaded=false,priming=false,primed=false,bellGeneration=0;
-    let previous=null, alarmId=null, audioUntil=0, vibrationUntil=0, nextBeat=0, nextWave=0, preview=false, mutedId=null, utterance=null, speechUntil=0;
-    function loadBell(){
-      if(!bellLoaded){bell.src='alarm.wav';bellLoaded=true;}
+    const AudioContext=env.AudioContext||env.webkitAudioContext;
+    let audioContext=null,bufferPromise=null,chimeSource=null,chimeGeneration=0,restoreAudioSession=null;
+    let previous=null,alarmId=null,audioUntil=0,vibrationUntil=0,nextBeat=0,nextWave=0,preview=false,mutedId=null,utterance=null,speechUntil=0;
+    function context(){
+      if(!AudioContext||typeof env.fetch!=='function')throw new Error('Web Audio unavailable');
+      return audioContext??=new AudioContext();
     }
-    function releaseBell(){
-      ++bellGeneration;
-      priming=false;audioUntil=0;
-      if(!bellLoaded)return;
-      bellLoaded=false;
-      // Don't leave a paused, seekable alarm for Bluetooth Play to restart.
-      bell.pause();
-      bell.removeAttribute('src');
-      bell.load();
-      bell.muted=false;
+    function loadBuffer(ctx){
+      if(!bufferPromise){
+        bufferPromise=env.fetch('alarm.wav').then(response=>{
+          if(!response.ok)throw new Error('Alarm sound unavailable');
+          return response.arrayBuffer();
+        }).then(bytes=>ctx.decodeAudioData(bytes)).catch(error=>{bufferPromise=null;throw error;});
+      }
+      return bufferPromise;
     }
-    bell?.addEventListener('pause',()=>{
-      if(audioUntil&&bell.paused)releaseBell();
-    });
+    function useTransientAudio(){
+      try{
+        const session=navigator?.audioSession;
+        if(!session||session.type==='transient')return;
+        const prior=session.type;
+        session.type='transient';
+        restoreAudioSession=()=>{try{if(session.type==='transient')session.type=prior;}catch{}};
+      }catch{}  // Web Audio can still mix when the browser lacks Audio Session.
+    }
+    function releaseChime(){
+      ++chimeGeneration;audioUntil=0;
+      const source=chimeSource;chimeSource=null;
+      if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();}
+      restoreAudioSession?.();restoreAudioSession=null;
+    }
     function stop(){
       if(alarmId)mutedId=alarmId;
-      alarmId=null;audioUntil=0;vibrationUntil=0;preview=false;
-      onAlarm(false);player.stop();releaseBell();
+      alarmId=null;vibrationUntil=0;preview=false;
+      onAlarm(false);player.stop();releaseChime();
       if(utterance){env.speechSynthesis?.cancel();utterance=null;}speechUntil=0;
     }
     function unlock(){
-      // Prime the same element once, only when the user enabled the alarm.
-      if(!bell||primed||priming||audioUntil||!getState().settings.alerts.audioAlarm)return;
-      loadBell();priming=true;bell.muted=true;
-      const generation=++bellGeneration;
-      Promise.resolve(bell.play()).then(()=>{
-        if(generation!==bellGeneration)return;
-        primed=true;releaseBell();
-      },()=>{
-        if(generation===bellGeneration)releaseBell();
-      });
+      // Warm Web Audio from the user gesture, without playing any media.
+      if(!getState().settings.alerts.audioAlarm)return;
+      try{
+        const ctx=context();
+        if(ctx.state!=='running')ctx.resume().catch(()=>{});
+        loadBuffer(ctx).catch(()=>{});
+      }catch{}
+    }
+    function startChime(){
+      const generation=++chimeGeneration;
+      // Ask for notification-style mixing, never a music player or exclusive session.
+      useTransientAudio();
+      const failed=()=>{
+        if(generation!==chimeGeneration)return;
+        releaseChime();
+        status('The mixed audio chime could not play. Try Test time-up alarms; vibration still works if enabled.');
+      };
+      try{
+        const ctx=context();
+        const ready=ctx.state==='running'?Promise.resolve():ctx.resume();
+        Promise.all([ready,loadBuffer(ctx)]).then(([,buffer])=>{
+          if(generation!==chimeGeneration)return;
+          const remaining=audioUntil-clock();
+          if(remaining<=0){releaseChime();return;}
+          if(ctx.state!=='running'){failed();return;}
+          const source=chimeSource=ctx.createBufferSource();
+          source.buffer=buffer;source.loop=true;
+          source.connect(ctx.destination);
+          source.onended=()=>{if(generation===chimeGeneration)releaseChime();};
+          source.start();
+          source.stop(ctx.currentTime+remaining/1000);
+        }).catch(failed);
+      }catch{failed();}
     }
     function play(event){
       const s=getState(),config=s.settings.hapticEvents[event];
@@ -91,23 +124,13 @@
       audioUntil=a.audioAlarm?now+a.audioSeconds*1000:0;
       vibrationUntil=a.vibrationAlarm&&s.settings.haptics?now+a.vibrationSeconds*1000:0;
       nextBeat=0;
-      if(audioUntil&&bell){
-        loadBell();bell.muted=false;
-        const generation=++bellGeneration;
-        Promise.resolve(bell.play()).then(()=>{
-          if(generation===bellGeneration)primed=true;
-        },()=>{
-          if(generation!==bellGeneration)return;
-          primed=false;releaseBell();
-          status('Audio was blocked. Tap Test time-up alarms to enable playback.');
-        });
-      }
+      if(audioUntil)startChime();
       if(test)status(audioUntil||vibrationUntil?'Previewing enabled time-up alarms. Tap Stop alerts to end early.':'Enable a time-up alarm to preview it.');
       onAlarm(!!(audioUntil||vibrationUntil));
       service(now);
     }
     function service(now){
-      if(audioUntil&&now>=audioUntil)releaseBell();
+      if(audioUntil&&now>=audioUntil)releaseChime();
       if(vibrationUntil&&now>=vibrationUntil){player.stop();vibrationUntil=0;}
       if(vibrationUntil&&now>=nextBeat){play('alarm');nextBeat=now+Math.max(1600,haptics.duration(haptics.get(getState().settings.hapticEvents.alarm.pattern,getState().customHaptics))+350);}
       if(!audioUntil&&!vibrationUntil){alarmId=null;preview=false;onAlarm(false);}
