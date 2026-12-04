@@ -218,6 +218,19 @@
     if (state.settings.haptics && config.enabled) return hapticPlayer.play(resolvedPattern(event), config);
     return null;
   }
+  let startWaveTimeout;
+  function clearStartWave() {
+    clearTimeout(startWaveTimeout);
+    $('timerFace').classList.remove('start-wave');
+  }
+  function showStartWave() {
+    const face = $('timerFace');
+    const wasVisible = face.classList.contains('start-wave');
+    clearStartWave();
+    if (wasVisible) void face.offsetWidth;
+    face.classList.add('start-wave');
+    startWaveTimeout = setTimeout(clearStartWave, 720);
+  }
   function toggleTimer() {
     if (state.active?.holding) return;
     alerts.unlock();
@@ -228,6 +241,8 @@
       if (s.active.runningSince === null) { E.resume(s); return 'resume'; }
       E.pause(s); return 'pause';
     });
+    if (action === 'start') showStartWave();
+    else if (action === 'pause') clearStartWave();
     if (action) playAction(action);
   }
   AfterglowGestures.bindStartButton({button:$('toggleButton'),canStart:()=>!state.active&&!document.querySelector('dialog[open]')&&!corrupt,start:toggleTimer});
