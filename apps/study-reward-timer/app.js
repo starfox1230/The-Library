@@ -723,18 +723,20 @@
   });
   window.addEventListener('pageshow',()=>{state=readStored();recoverHold();render();});
   setInterval(() => { if (document.visibilityState === 'visible') {renderTimer();alerts.tick();} }, 250);
-  // Controller keys only pause/resume an active study. Leave focused controls alone.
+  // Space can start a study; the other shortcuts only pause or resume one.
   const pauseKeys = new Set(['F1', 'ArrowLeft', 'ArrowRight', 'Space']);
   document.addEventListener('keydown', event => {
     const key = event.code && event.code !== 'Unidentified' ? event.code :
       event.key === ' ' ? 'Space' : event.key;
-    if (!state.active || corrupt || event.defaultPrevented || event.isComposing ||
+    if (corrupt || event.defaultPrevented || event.isComposing ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-        !pauseKeys.has(key) || document.querySelector('dialog[open]') ||
+        !pauseKeys.has(key) || (!state.active && key !== 'Space') ||
+        document.querySelector('dialog[open]') ||
         event.target.closest('button,a,input,select,textarea,[contenteditable],summary')) return;
     event.preventDefault();
+    event.stopPropagation();
     if (!event.repeat) toggleTimer();
-  });
+  }, true);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
   render();
 })();
