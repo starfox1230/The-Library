@@ -250,7 +250,10 @@
       if (event?.type === 'pointerdown' && event.pointerType !== 'mouse' && !alerts.startAudioReady()) {
         const id = state.active.id;
         return () => {
-          if (!document.hidden && state.active?.id === id && state.active.runningSince !== null) alerts.playStart();
+          if (!document.hidden && state.active?.id === id && state.active.runningSince !== null) {
+            alerts.unlock();
+            alerts.playStart();
+          }
         };
       }
       alerts.playStart();

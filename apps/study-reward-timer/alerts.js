@@ -17,7 +17,7 @@
     const AudioContext=env.AudioContext||env.webkitAudioContext;
     let audioContext=null,bufferPromise=null,chimeSource=null,chimeGeneration=0,restoreAudioSession=null;
     let startBytes=null,startBuffer=null,startSource=null,startGeneration=0;
-    let previous=null,alarmId=null,audioUntil=0,vibrationUntil=0,nextBeat=0,nextWave=0,preview=false,mutedId=null,utterance=null,speechUntil=0;
+    let previous=null,alarmId=null,audioUntil=0,vibrationUntil=0,nextBeat=0,nextWave=0,preview=false,mutedId=null,utterance=null,speechUntil=0,voiceAlarm=false;
     function context(){
       if(!AudioContext||typeof env.fetch!=='function')throw new Error('Web Audio unavailable');
       return audioContext??=new AudioContext();
@@ -87,11 +87,12 @@
       if(alarmId)mutedId=alarmId;
       alarmId=null;vibrationUntil=0;preview=false;
       onAlarm(false);player.stop();stopStart();releaseChime();
-      if(utterance){env.speechSynthesis?.cancel();utterance=null;}speechUntil=0;
+      cancelSpeech();
     }
     function unlock(){
       // Warm Web Audio from the user gesture, without playing any media.
-      if(!getState().settings.alerts.audioAlarm)return;
+      const options=getState().settings.alerts;
+      if(!options.audioAlarm||options.audioAlarmVoice)return;
       try{
         const ctx=context();
         if(ctx.state!=='running')ctx.resume().catch(()=>{});
@@ -144,35 +145,59 @@
       }
       status(message);return message;
     }
+    function cancelSpeech(){
+      const hadSpeech=!!utterance;
+      utterance=null;speechUntil=0;voiceAlarm=false;
+      if(hadSpeech)env.speechSynthesis?.cancel();
+    }
+    function speak(text,isAlarm=false){
+      if(!env.speechSynthesis||!env.SpeechSynthesisUtterance)return false;
+      cancelSpeech();
+      const message=new env.SpeechSynthesisUtterance(text);
+      message.lang='en-US';message.rate=1;
+      utterance=message;voiceAlarm=isAlarm;speechUntil=clock()+5000;
+      const finished=()=>{
+        if(utterance!==message)return;
+        utterance=null;speechUntil=0;voiceAlarm=false;
+        if(isAlarm&&!audioUntil&&!vibrationUntil)onAlarm(false);
+      };
+      message.onend=finished;
+      message.onerror=()=>{
+        if(utterance!==message)return;
+        status('The device could not speak. Try testing the alert again.');
+        finished();
+      };
+      try{env.speechSynthesis.speak(message);}catch{finished();return false;}
+      return true;
+    }
     function announce(count,test=false,overtime=false){
       const a=getState().settings.alerts;
       if(!a.spokenMinutes){if(test)status('Turn on Announce minutes remaining to preview.');return;}
-      if(!env.speechSynthesis||!env.SpeechSynthesisUtterance){status('Spoken announcements are unavailable in this browser.');return;}
-      if(utterance)env.speechSynthesis.cancel();
-      utterance=new env.SpeechSynthesisUtterance(`${count}${a.speakUnits?(count===1?' minute':' minutes'):''}${overtime&&a.speakOver?' over':''}`);
-      utterance.lang='en-US';utterance.rate=1; speechUntil=clock()+5000;
-      utterance.onerror=()=>{status('The device could not speak. Try Test announcement after enabling sound.');utterance=null;};
-      utterance.onend=()=>{utterance=null;speechUntil=0;};
-      env.speechSynthesis.speak(utterance);
+      if(voiceAlarm)return;
+      const text=`${count}${a.speakUnits?(count===1?' minute':' minutes'):''}${overtime&&a.speakOver?' over':''}`;
+      if(!speak(text)){status('Spoken announcements are unavailable in this browser.');return;}
       if(test)status('Previewing 2 minutes with your device’s voice.');
     }
     function alarm(test=false){
       stop();const s=getState(),a=s.settings.alerts,now=clock();
       preview=test;alarmId=test?'preview':s.active?.id;
-      audioUntil=a.audioAlarm?now+a.audioSeconds*1000:0;
+      audioUntil=a.audioAlarm&&!a.audioAlarmVoice?now+a.audioSeconds*1000:0;
       vibrationUntil=a.vibrationAlarm&&s.settings.haptics?now+a.vibrationSeconds*1000:0;
       nextBeat=0;
       if(audioUntil)startChime();
-      if(test)status(audioUntil||vibrationUntil?'Previewing enabled time-up alarms. Tap Stop alerts to end early.':'Enable a time-up alarm to preview it.');
-      onAlarm(!!(audioUntil||vibrationUntil));
+      const wantsVoice=a.audioAlarm&&a.audioAlarmVoice;
+      const voiceUnavailable=wantsVoice&&!speak('Time’s up',true);
+      if(voiceUnavailable)status('Spoken time-up alerts are unavailable in this browser.');
+      else if(test)status(audioUntil||vibrationUntil||voiceAlarm?'Previewing enabled time-up alarms. Tap Stop alerts to end early.':'Enable a time-up alarm to preview it.');
+      onAlarm(!!(audioUntil||vibrationUntil||voiceAlarm));
       service(now);
     }
     function service(now){
       if(audioUntil&&now>=audioUntil)releaseChime();
       if(vibrationUntil&&now>=vibrationUntil){player.stop();vibrationUntil=0;}
       if(vibrationUntil&&now>=nextBeat){play('alarm');nextBeat=now+Math.max(1600,haptics.duration(haptics.get(getState().settings.hapticEvents.alarm.pattern,getState().customHaptics))+350);}
-      if(!audioUntil&&!vibrationUntil){alarmId=null;preview=false;onAlarm(false);}
-      if(speechUntil&&now>=speechUntil){env.speechSynthesis?.cancel();utterance=null;speechUntil=0;}
+      if(speechUntil&&now>=speechUntil)cancelSpeech();
+      if(!audioUntil&&!vibrationUntil&&!voiceAlarm){alarmId=null;preview=false;onAlarm(false);}
     }
     function tick(){
       const s=getState(),a=s.active,now=clock();
