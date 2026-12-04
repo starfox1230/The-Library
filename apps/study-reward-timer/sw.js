@@ -1,6 +1,6 @@
 /* Only this app's static assets are cached. The ledger stays in localStorage. */
-const CACHE = 'afterglow-static-v28';
-const ASSETS = ['./', 'index.html', 'style.css?v=25', 'engine.js?v=28', 'interaction.js?v=17', 'haptics.js?v=17', 'gestures.js?v=28', 'haptic-editor.js?v=17', 'theme.js?v=17', 'theme.css?v=28', 'app.js?v=28', 'alerts.js?v=28', 'alarm.wav', 'start-808.wav', 'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'site.webmanifest'];
+const CACHE = 'afterglow-static-v29';
+const ASSETS = ['./', 'index.html', 'style.css?v=25', 'engine.js?v=28', 'interaction.js?v=17', 'haptics.js?v=17', 'gestures.js?v=29', 'haptic-editor.js?v=17', 'theme.js?v=17', 'theme.css?v=29', 'app.js?v=29', 'alerts.js?v=29', 'alarm.wav', 'start-808.wav?v=29', 'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'site.webmanifest'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS.map(asset => new Request(new URL(asset, self.registration.scope), {cache:'reload'})))).then(() => self.skipWaiting()));
 });

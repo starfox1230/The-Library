@@ -16,11 +16,22 @@
     };
   }
   function bindStartButton({button,canStart,start}) {
+    let pendingRelease=null;
+    // A non-mouse pointer does not activate audio on its down event.
+    const clearRelease=()=>{pendingRelease=null;};
+    document.addEventListener('pointerup',event=>{
+      if(pendingRelease?.id!==event.pointerId)return;
+      const play=pendingRelease.play;clearRelease();play();
+    },true);
+    document.addEventListener('pointercancel',event=>{if(pendingRelease?.id===event.pointerId)clearRelease();},true);
+    window.addEventListener('blur',clearRelease);
     // Start only from a fresh contact on the visible button. A release click
     // retargeted here after Complete disappears must never begin another case.
     document.addEventListener('pointerdown',event=> {
       if(event.isPrimary&&event.button===0&&canStart()&&!button.hidden&&!button.disabled&&button.contains(event.target)) {
-        event.preventDefault();start();
+        event.preventDefault();clearRelease();
+        const play=start(event);
+        if(typeof play==='function')pendingRelease={id:event.pointerId,play};
       }
     },true);
     button.addEventListener('click',event=> {

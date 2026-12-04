@@ -233,7 +233,7 @@
     face.classList.add('start-wave');
     startWaveTimeout = setTimeout(clearStartWave, 720);
   }
-  function toggleTimer() {
+  function toggleTimer(event) {
     if (state.active?.holding) return;
     restartGesture.cancel();
     alerts.unlock();
@@ -244,8 +244,19 @@
       if (s.active.runningSince === null) { E.resume(s); return 'resume'; }
       E.pause(s); return 'pause';
     });
-    if (action === 'start') { showStartWave(); alerts.playStart(); }
-    else if (action === 'pause') { clearStartWave(); alerts.stopStart(); }
+    if (action === 'start') {
+      showStartWave();
+      playAction(action);
+      if (event?.type === 'pointerdown' && event.pointerType !== 'mouse' && !alerts.startAudioReady()) {
+        const id = state.active.id;
+        return () => {
+          if (!document.hidden && state.active?.id === id && state.active.runningSince !== null) alerts.playStart();
+        };
+      }
+      alerts.playStart();
+      return;
+    }
+    if (action === 'pause') { clearStartWave(); alerts.stopStart(); }
     if (action) playAction(action);
   }
   AfterglowGestures.bindStartButton({button:$('toggleButton'),canStart:()=>!state.active&&!document.querySelector('dialog[open]')&&!corrupt,start:toggleTimer});

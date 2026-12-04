@@ -54,7 +54,7 @@
     }
     function cacheStartBytes(){
       if(!startBytes&&typeof env.fetch==='function'){
-        startBytes=env.fetch('start-808.wav').then(response=>{
+        startBytes=env.fetch('start-808.wav?v=29').then(response=>{
           if(!response.ok)throw new Error('Start sound unavailable');
           return response.arrayBuffer();
         }).catch(error=>{startBytes=null;throw error;});
@@ -64,7 +64,7 @@
     function playStart(){
       if(getState().settings.startSound===false||audioUntil)return;
       stopStart();
-      const generation=++startGeneration, requested=clock();
+      const generation=++startGeneration, requested=clock(), activeId=getState().active?.id;
       useTransientAudio();
       const failed=()=>{if(generation===startGeneration)stopStart();};
       try{
@@ -74,7 +74,7 @@
           .catch(error=>{startBuffer=null;throw error;});
         Promise.all([ready,startBuffer]).then(([,buffer])=>{
           if(generation!==startGeneration)return;
-          if(ctx.state!=='running'||clock()-requested>600){stopStart();return;}
+          if(ctx.state!=='running'||clock()-requested>1100||getState().active?.id!==activeId){stopStart();return;}
           const source=startSource=ctx.createBufferSource();
           source.buffer=buffer;source.connect(ctx.destination);
           source.onended=()=>{if(generation===startGeneration)stopStart();};
@@ -201,7 +201,7 @@
         nextWave=now+Math.max(3000,haptics.duration(haptics.get(s.settings.hapticEvents.warning.pattern,s.customHaptics))+350);
       }
     }
-    return {tick,stop,unlock,announce,alarm,testHaptic,playStart,stopStart};
+    return {tick,stop,unlock,announce,alarm,testHaptic,playStart,stopStart,startAudioReady:()=>audioContext?.state==='running'};
   }
   return {create,crossing};
 });
