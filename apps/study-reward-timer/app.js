@@ -723,10 +723,17 @@
   });
   window.addEventListener('pageshow',()=>{state=readStored();recoverHold();render();});
   setInterval(() => { if (document.visibilityState === 'visible') {renderTimer();alerts.tick();} }, 250);
-  // Keyboard shortcuts never intercept inputs or open sheets.
+  // Controller keys only pause/resume an active study. Leave focused controls alone.
+  const pauseKeys = new Set(['F1', 'ArrowLeft', 'ArrowRight', 'Space']);
   document.addEventListener('keydown', event => {
-    if (event.repeat || document.querySelector('dialog[open]') || event.target.closest('button,a,input,select,textarea')) return;
-    if (event.code === 'Space') { event.preventDefault(); toggleTimer(); }
+    const key = event.code && event.code !== 'Unidentified' ? event.code :
+      event.key === ' ' ? 'Space' : event.key;
+    if (!state.active || corrupt || event.defaultPrevented || event.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        !pauseKeys.has(key) || document.querySelector('dialog[open]') ||
+        event.target.closest('button,a,input,select,textarea,[contenteditable],summary')) return;
+    event.preventDefault();
+    if (!event.repeat) toggleTimer();
   });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
   render();
