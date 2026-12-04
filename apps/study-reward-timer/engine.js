@@ -14,7 +14,7 @@
     const option = (pattern, strength = 60) => ({ enabled: true, pattern, strength, engine: 'auto' });
     return { minute: option('pocket-pulse',100), warning: option('breathing',60), alarm: option('heartbeat',80), start: option('soft-click'), pause: option('soft-click', 40), resume: option('clean-click', 60), hold: option('hold-rise', 80), complete: { enabled: true, pattern: settings.hapticPattern || 'rise-snap', strength: settings.hapticStrength || 80, engine: settings.hapticEngine || 'auto' } };
   }
-  const SOUND_VOLUME_LIMITS = Object.freeze({masterVolume:100,startVolume:140,successVolume:200,bellVolume:200,voiceVolume:100});
+  const SOUND_VOLUME_LIMITS = Object.freeze({masterVolume:100,startVolume:140,pauseVolume:140,resumeVolume:140,holdVolume:140,successVolume:200,bellVolume:200,voiceVolume:100});
   function soundGain(alerts, key) {
     const defaults=alertDefaults();
     const clamp=kind=>{
@@ -24,7 +24,7 @@
     return clamp('masterVolume')*clamp(key);
   }
   function alertDefaults() {
-    return { masterVolume: 100, startVolume: 100, successVolume: 100, bellVolume: 130, voiceVolume: 100, continueOvertime: false, minuteHaptic: false, warningHaptic: false, warningMinutes: 2, spokenMinutes: false, speakUnits: false, speakOver: false, audioAlarm: false, audioAlarmVoice: false, audioSeconds: 5, vibrationAlarm: false, vibrationSeconds: 30 };
+    return { masterVolume: 100, startVolume: 100, pauseVolume: 100, resumeVolume: 100, holdVolume: 80, successVolume: 100, bellVolume: 130, voiceVolume: 100, continueOvertime: false, minuteHaptic: false, warningHaptic: false, warningMinutes: 2, spokenMinutes: false, speakUnits: false, speakOver: false, audioAlarm: false, audioAlarmVoice: false, audioSeconds: 5, vibrationAlarm: false, vibrationSeconds: 30 };
   }
   function catalogue() {
     const groups = [
@@ -52,7 +52,7 @@
   }
   function fresh() {
     const types = catalogue();
-    return { version: 1, settings: { minuteHapticVersion: 1, alerts: alertDefaults(), goalCents: 90000, goalName: 'Steam Deck · 512GB OLED', studySort: 'recent', sound: false, startSound: true, haptics: true, hapticPattern: 'rise-snap', hapticStrength: 80, hapticEngine: 'auto', hapticEvents: hapticDefaults(), holdToComplete: true, holdDefaultVersion: 1, motion: true, keepAwake: true, countUp: false }, customHaptics: [], futureGoals: [], types, selectedTypeId: types[0].id, recentTypeIds: [types[0].id], records: [], active: null };
+    return { version: 1, settings: { minuteHapticVersion: 1, alerts: alertDefaults(), goalCents: 90000, goalName: 'Steam Deck · 512GB OLED', studySort: 'recent', sound: true, startSound: true, haptics: true, hapticPattern: 'rise-snap', hapticStrength: 80, hapticEngine: 'auto', hapticEvents: hapticDefaults(), holdToComplete: true, holdDefaultVersion: 1, motion: true, keepAwake: true, countUp: false }, customHaptics: [], futureGoals: [], types, selectedTypeId: types[0].id, recentTypeIds: [types[0].id], records: [], active: null };
   }
   function selectType(state, typeId) {
     if (state.active) return false;

@@ -57,8 +57,9 @@
       const fundBounds = fundCard?.getBoundingClientRect();
       if (fundBounds?.height > 0 && event.clientY >= fundBounds.bottom) return;
       if(!event.isPrimary||event.button!==0||pointers.size>1||!canInteract()||event.target.closest('button,input,textarea,select,a,summary,label,[contenteditable],dialog'))return;
-      event.preventDefault();toggle();
-      clearTap();tap={id:event.pointerId,x:event.clientX,y:event.clientY,at:performance.now(),long:false};
+      event.preventDefault();clearTap();
+      const play=toggle(event);
+      tap={id:event.pointerId,x:event.clientX,y:event.clientY,at:performance.now(),long:false,play};
       if(face.contains(event.target))pressTimer=setTimeout(()=> {
         if(!tap||!canInteract())return;
         tap.long=true;openDuration();
@@ -74,7 +75,9 @@
     document.addEventListener('pointerup',event=> {
       if(completePointer===event.pointerId) {completePointer=null;hold.release();}
       if(tap?.id!==event.pointerId)return;
+      const play=tap.long?null:tap.play;
       clearTap();
+      if(typeof play==='function')play();
     });
     document.addEventListener('pointercancel',cancelAll);
     completeButton.addEventListener('pointerdown',event=> {

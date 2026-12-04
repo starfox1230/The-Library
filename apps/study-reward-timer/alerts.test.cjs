@@ -16,13 +16,20 @@ test('only fresh running boundaries announce; no backlog on resume, reload or sl
  assert.deepEqual(A.crossing(null,after,1250),{});
  assert.deepEqual(A.crossing(before,{...after,id:'b'},1250),{});
 });
-test('deadline rings once and each alarm stops at its independent duration',()=>{
- let now=100000,plays=0,stops=0;const bell={play(){plays++;return Promise.resolve();},pause(){stops++;}};
+test('deadline rings once and each alarm stops at its independent duration',async()=>{
+ let now=100000,plays=0,stops=0;const deadlines=[];
+ class AudioContext {
+  state='running';currentTime=4;destination={};
+  decodeAudioData(){return Promise.resolve({});}
+  createGain(){return {gain:{},connect(){},disconnect(){}};}
+  createBufferSource(){return {connect(){},disconnect(){},start(){plays++;},stop(at){if(at===undefined)stops++;else deadlines.push(at);}};}
+ }
  const s=E.fresh();s.types[0].targetMs=1000;E.start(s,now);
  Object.assign(s.settings.alerts,{audioAlarm:true,vibrationAlarm:true,audioSeconds:5,vibrationSeconds:30});
  let pulses=0;const h={createPlayer:()=>({play:()=>{pulses++;return {mode:'hd'};},stop(){}}),get:()=>({}),duration:()=>500};
- const a=A.create({haptics:h,navigator:{},getState:()=>s,elapsed:E.elapsed,clock:()=>now,env:{Audio:function(){return bell;}}});
- a.tick();now+=1000;a.tick();assert.equal(plays,1);assert.equal(pulses,1);
+ const a=A.create({haptics:h,navigator:{},getState:()=>s,elapsed:E.elapsed,clock:()=>now,env:{AudioContext,fetch:async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(0)})}});
+ a.tick();now+=1000;a.tick();await new Promise(setImmediate);
+ assert.equal(plays,1);assert.deepEqual(deadlines,[9]);assert.equal(pulses,1);
  now+=5000;a.tick();assert.ok(stops);const atFive=pulses;
  now+=2000;a.tick();assert.ok(pulses>atFive);
  now=131000;a.tick();const end=pulses;now+=2000;a.tick();assert.equal(pulses,end);assert.equal(plays,1);

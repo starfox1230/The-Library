@@ -12,10 +12,12 @@
       remaining:Math.ceil(current.left/60000)<Math.ceil(previous.left/60000)&&current.left>0,
       deadline:previous.left>0&&current.left<=0};
   }
-  function create({haptics,navigator,getState,elapsed,status=()=>{},onAlarm=()=>{},clock=Date.now,env=globalThis,soundGain=(a,k)=>(a.masterVolume??100)*(a[k]??(k==='bellVolume'?130:100))/10000}) {
+  function create({haptics,cues,navigator,getState,elapsed,status=()=>{},onAlarm=()=>{},clock=Date.now,env=globalThis,soundGain=(a,k)=>(a.masterVolume??100)*(a[k]??(k==='bellVolume'?130:100))/10000}) {
     const player=haptics.createPlayer(navigator);
     const AudioContext=env.AudioContext||env.webkitAudioContext;
     let audioContext=null,bufferPromise=null,chimeSource=null,bellGain=null,chimeGeneration=0,restoreAudioSession=null;
+    let actionSource=null,actionGain=null,actionKey=null,actionGeneration=0;
+    const cueBuffers=new Map();
     let startBytes=null,startBuffer=null,startSource=null,startGain=null,startGeneration=0;
     let previous=null,alarmId=null,audioUntil=0,vibrationUntil=0,nextBeat=0,nextWave=0,preview=false,mutedId=null,utterance=null,speechUntil=0,voiceAlarm=false;
     function context(){
@@ -40,19 +42,73 @@
         restoreAudioSession=()=>{try{if(session.type==='transient')session.type=prior;}catch{}};
       }catch{}  // Web Audio can still mix when the browser lacks Audio Session.
     }
+    function releaseSession(){
+      if(audioUntil||chimeSource||startSource||actionSource)return;
+      restoreAudioSession?.();restoreAudioSession=null;
+    }
+    function stopCue(){
+      ++actionGeneration;
+      const source=actionSource,gain=actionGain;
+      actionSource=null;actionGain=null;actionKey=null;
+      if(source){
+        source.onended=null;
+        try{
+          // A short fade stops a cancelled hold without making its own click.
+          gain.gain.setTargetAtTime(0,audioContext.currentTime,.003);
+          source.onended=()=>{source.disconnect();gain.disconnect();};
+          source.stop(audioContext.currentTime+.018);
+        }catch{source.disconnect();gain?.disconnect();}
+      }
+      releaseSession();
+    }
+    function playCue(kind,pattern,preview=false){
+      const key={pause:'pauseVolume',resume:'resumeVolume',hold:'holdVolume',complete:'successVolume',saved:'successVolume'}[kind];
+      const active=getState(), gain=()=>soundGain(getState().settings.alerts,key);
+      if(!cues||!key||!gain()||(key==='successVolume'&&!preview&&!active.settings.sound))return;
+      stopCue();
+      const generation=actionGeneration, requested=clock();
+      const failed=()=>{if(generation===actionGeneration)stopCue();};
+      try{
+        useTransientAudio();
+        const ctx=context();
+        const start=()=>{
+          if(generation!==actionGeneration)return;
+          if(ctx.state!=='running'||clock()-requested>180||!gain()){failed();return;}
+          const cacheKey=kind==='pause'||kind==='resume'?kind:kind+JSON.stringify(pattern?.events??[]);
+          let buffer=cueBuffers.get(cacheKey);
+          if(!buffer){
+            const samples=cues.render(kind,pattern);
+            buffer=ctx.createBuffer(1,samples.length,cues.RATE);
+            buffer.getChannelData(0).set(samples);
+            if(cueBuffers.size>=16)cueBuffers.delete(cueBuffers.keys().next().value);
+            cueBuffers.set(cacheKey,buffer);
+          }
+          const source=actionSource=ctx.createBufferSource();
+          actionGain=ctx.createGain();actionKey=key;actionGain.gain.value=gain();
+          source.buffer=buffer;source.connect(actionGain);actionGain.connect(ctx.destination);
+          source.onended=()=>{
+            if(generation!==actionGeneration)return;
+            source.disconnect();actionGain.disconnect();actionSource=null;actionGain=null;actionKey=null;
+            releaseSession();
+          };
+          source.start();
+        };
+        if(ctx.state==='running')start();else ctx.resume().then(start).catch(failed);
+      }catch{failed();}
+    }
     function releaseChime(){
       ++chimeGeneration;audioUntil=0;
       const source=chimeSource;chimeSource=null;
       if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();}
       bellGain?.disconnect();bellGain=null;
-      restoreAudioSession?.();restoreAudioSession=null;
+      releaseSession();
     }
     function stopStart(){
       ++startGeneration;
       const source=startSource;startSource=null;
       if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();}
       startGain?.disconnect();startGain=null;
-      if(!audioUntil){restoreAudioSession?.();restoreAudioSession=null;}
+      releaseSession();
     }
     function cacheStartBytes(){
       if(!startBytes&&typeof env.fetch==='function'){
@@ -234,10 +290,11 @@
         nextWave=now+Math.max(3000,haptics.duration(haptics.get(s.settings.hapticEvents.warning.pattern,s.customHaptics))+350);
       }
     }
-    function setBellVolume(alerts){
+    function setSoundVolumes(alerts){
+      if(actionGain)actionGain.gain.setTargetAtTime(soundGain(alerts,actionKey),audioContext.currentTime,.02);
       if(bellGain)bellGain.gain.setTargetAtTime(soundGain(alerts,'bellVolume'),audioContext.currentTime,.02);
     }
-    return {tick,stop,unlock,announce,alarm,testHaptic,playStart,stopStart,setBellVolume,startAudioReady:()=>audioContext?.state==='running'};
+    return {tick,stop,unlock,announce,alarm,testHaptic,playStart,stopStart,playCue,stopCue,setSoundVolumes,setBellVolume:setSoundVolumes,startAudioReady:()=>audioContext?.state==='running'};
   }
   return {create,crossing};
 });

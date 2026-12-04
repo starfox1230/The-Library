@@ -30,7 +30,6 @@
   let toastTimeout, celebrationTimeout;
   let wakeLock = null;
   let wakePending = false;
-  let audio = null;
   let confirmAction = null;
   let hapticTestTimer = null;
   let hapticEvent = 'complete';
@@ -50,7 +49,7 @@
     catch { corrupt = true; storageWarning('Saved data could not be read. Export the original backup in Settings → Data, then restore a valid backup. Existing data has not been overwritten.'); return state; }
   }
   state = readStored();
-  const alerts = AfterglowAlerts.create({haptics:H, navigator, getState:()=>state, elapsed:E.elapsed, soundGain:E.soundGain, onAlarm:active=>{$('dismissAlarm').hidden=!active;}, status:message=>{$('alertStatus').textContent=message;}});
+  const alerts = AfterglowAlerts.create({haptics:H, cues:AfterglowCues, navigator, getState:()=>state, elapsed:E.elapsed, soundGain:E.soundGain, onAlarm:active=>{$('dismissAlarm').hidden=!active;}, status:message=>{$('alertStatus').textContent=message;}});
   function mutate(fn) {
     const latest = readStored();
     if (corrupt) { toast('Restore a valid backup before changing data.'); return null; }
@@ -161,21 +160,6 @@
     document.querySelector('.fund').classList.remove('receiving');
     $('particles').replaceChildren();
   }
-  function chime() {
-    const volume = E.soundGain(state.settings.alerts, 'successVolume');
-    if (!state.settings.sound || !volume) return;
-    try {
-      audio ||= new (window.AudioContext || window.webkitAudioContext)();
-      audio.resume().catch(() => {});
-      [659.25, 830.61, 987.77].forEach((frequency, i) => {
-        const oscillator = audio.createOscillator(), gain = audio.createGain();
-        const at = audio.currentTime + i * .075;
-        oscillator.type = 'sine'; oscillator.frequency.value = frequency;
-        gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(.045 * volume, at + .012); gain.gain.exponentialRampToValueAtTime(.001 * volume, at + .48);
-        oscillator.connect(gain).connect(audio.destination); oscillator.start(at); oscillator.stop(at + .5);
-      });
-    } catch { /* Sound must never block completing a case. */ }
-  }
   function celebrate(cents, preview = false) {
     clearCelebration();
     $('flashAmount').textContent = `+${money(cents)}`;
@@ -184,8 +168,8 @@
     void $('timerFace').offsetWidth;
     $('timerFace').classList.add('celebrating');
     document.querySelector('.fund').classList.add('receiving');
-    chime();
     playAction('complete');
+    alerts.playCue('complete',resolvedPattern('complete'),preview);
     if (state.settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const face = $('timerFace').getBoundingClientRect();
       for (let i = 0; i < 26; i++) {
@@ -246,6 +230,7 @@
       E.pause(s); return 'pause';
     });
     if (action === 'start') {
+      alerts.stopCue();
       showStartWave();
       playAction(action);
       if (event?.type === 'pointerdown' && event.pointerType !== 'mouse' && !alerts.startAudioReady()) {
@@ -261,7 +246,16 @@
       return;
     }
     if (action === 'pause') { clearStartWave(); alerts.stopStart(); }
-    if (action) playAction(action);
+    if (action) {
+      playAction(action);
+      if (event?.type === 'pointerdown' && event.pointerType !== 'mouse' && !alerts.startAudioReady()) {
+        const id=state.active.id;
+        return () => {
+          if (!document.hidden && state.active?.id===id && (state.active.runningSince===null)===(action==='pause')) alerts.playCue(action);
+        };
+      }
+      alerts.playCue(action);
+    }
   }
   AfterglowGestures.bindStartButton({button:$('toggleButton'),canStart:()=>!state.active&&!document.querySelector('dialog[open]')&&!corrupt,start:toggleTimer});
   function finishCase(expectedHoldId = null) {
@@ -274,7 +268,7 @@
     if (!record) return;
     const earned = E.payout(record);
     if (record.elapsedMs <= record.targetMs) celebrate(earned);
-    else { clearCelebration(); playAction('complete'); toast('Saved · over target · $0'); }
+    else { clearCelebration(); playAction('complete'); alerts.playCue('saved',resolvedPattern('complete')); toast('Saved · over target · $0'); }
     $('liveStatus').textContent = `Case saved. ${money(earned)} earned. Total ${money(E.total(state.records))}.`;
     if (before < state.settings.goalCents && E.total(state.records) >= state.settings.goalCents) toast('Goal reached.');
   }
@@ -287,14 +281,16 @@
       holdCaseId = started;
       $('completeButton').classList.add('holding');
       playAction('hold');
+      alerts.playCue('hold',resolvedPattern('hold'));
       return true;
     },
     cancel() {
       hapticPlayer.stop();
+      alerts.stopCue();
       const id = holdCaseId; holdCaseId = null;
       mutate(s => { if (s.active?.id === id) E.cancelHold(s); });
     },
-    complete() { const id = holdCaseId; holdCaseId = null; hapticPlayer.stop(); finishCase(id); },
+    complete() { const id = holdCaseId; holdCaseId = null; hapticPlayer.stop(); alerts.stopCue(); finishCase(id); },
     progress(value, active) {
       $('completeButton').style.setProperty('--hold-progress', value);
       $('completeButton').classList.toggle('holding', !!active);
@@ -302,7 +298,7 @@
   });
   const gestures = AfterglowGestures.bind({
     face: $('timerFace'), completeButton: $('completeButton'), main: document.body,
-    toggle: () => { if (state.active) toggleTimer(); },
+    toggle: event => { if (state.active) return toggleTimer(event); },
     canInteract: () => !document.querySelector('dialog[open]') && !corrupt,
     holdEnabled: () => state.settings.holdToComplete,
     hold, openDuration
@@ -319,6 +315,7 @@
     });
     if (reset) {
       alerts.stop();
+      alerts.stopCue();
       hapticPlayer.stop();
       clearStartWave();
       $('liveStatus').textContent = 'Timer reset and ready to start.';
@@ -680,7 +677,7 @@
       field.oninput=()=>{
         const next=Number(field.value);
         $(key+'Percent').textContent=next+'%';
-        if(key==='bellVolume'||key==='masterVolume')alerts.setBellVolume({...state.settings.alerts,[key]:next});
+        alerts.setSoundVolumes({...state.settings.alerts,[key]:next});
       };
       field.onchange=()=>{
         const next=Number(field.value);
@@ -730,6 +727,7 @@
   };
   ['sound', 'startSound', 'haptics', 'motion', 'keepAwake', 'countUp', 'holdToComplete'].forEach(key => { $(key + 'Setting').onchange = event => { const checked = event.target.checked; if (key === 'startSound' && !checked) alerts.stopStart(); if (key === 'haptics') {alerts.stop();stopHapticTest();} mutate(s => { s.settings[key] = checked; }); if (key === 'haptics') renderHapticSettings(); }; });
   $('previewReward').onclick = () => { $('settingsDialog').close(); celebrate(selected().rewardCents || 200, true); };
+  $('previewTimerSounds').onclick = () => alerts.playCue($('previewCueType').value,$('previewCueType').value==='hold'?resolvedPattern('hold'):undefined,true);
   function backupText() {
     if (corrupt) { try { return localStorage.getItem(E.KEY) || JSON.stringify(state); } catch { /* Memory fallback. */ } }
     return JSON.stringify({ ...state, exportedAt: new Date().toISOString() }, null, 2);
@@ -807,7 +805,7 @@
   });
   document.addEventListener('visibilitychange',()=> {
     if(document.visibilityState==='visible'){state=readStored();recoverHold();render();}
-    else {alerts.stop();gestures.cancel();restartGesture.cancel();stopHapticTest();updateWakeLock();}
+    else {alerts.stop();alerts.stopCue();gestures.cancel();restartGesture.cancel();stopHapticTest();updateWakeLock();}
   });
   window.addEventListener('pageshow',()=>{state=readStored();recoverHold();render();});
   setInterval(() => { if (document.visibilityState === 'visible') {renderTimer();alerts.tick();} }, 250);
