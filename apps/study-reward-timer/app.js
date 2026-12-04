@@ -73,7 +73,7 @@
     toastTimeout = setTimeout(() => { $('toast').hidden = true; undoAction = null; }, undo ? 10000 : 4500);
   }
   $('undoButton').onclick = () => { const action = undoAction; undoAction = null; $('toast').hidden = true; action?.(); };
-  function open(dialog) { gestures.cancel(); if (!dialog.open) dialog.showModal(); }
+  function open(dialog) { gestures.cancel(); restartGesture.cancel(); if (!dialog.open) dialog.showModal(); }
   document.querySelectorAll('[data-close]').forEach(button => { button.onclick = () => button.closest('dialog').close(); });
   document.querySelectorAll('dialog').forEach(dialog => {
     dialog.addEventListener('close', () => {
@@ -121,6 +121,8 @@
     $('completeButton').querySelector('span').textContent = state.settings.holdToComplete ? 'Hold to complete' : 'Complete';
     $('completeButton').setAttribute('aria-label', state.settings.holdToComplete ? 'Hold to complete for one second' : 'Complete study');
     $('discardButton').hidden = !a;
+    if (paused) $('discardButton').setAttribute('aria-keyshortcuts', 'F12');
+    else $('discardButton').removeAttribute('aria-keyshortcuts');
     $('toggleButton').hidden = !!a;
   }
   function render() {
@@ -233,6 +235,7 @@
   }
   function toggleTimer() {
     if (state.active?.holding) return;
+    restartGesture.cancel();
     alerts.unlock();
     clearCelebration();
     const action = mutate(s => {
@@ -241,8 +244,8 @@
       if (s.active.runningSince === null) { E.resume(s); return 'resume'; }
       E.pause(s); return 'pause';
     });
-    if (action === 'start') showStartWave();
-    else if (action === 'pause') clearStartWave();
+    if (action === 'start') { showStartWave(); alerts.playStart(); }
+    else if (action === 'pause') { clearStartWave(); alerts.stopStart(); }
     if (action) playAction(action);
   }
   AfterglowGestures.bindStartButton({button:$('toggleButton'),canStart:()=>!state.active&&!document.querySelector('dialog[open]')&&!corrupt,start:toggleTimer});
@@ -289,6 +292,40 @@
     holdEnabled: () => state.settings.holdToComplete,
     hold, openDuration
   });
+  function canResetPaused() {
+    return !!state.active && state.active.runningSince === null && !state.active.holding &&
+      !corrupt && !document.querySelector('dialog[open]');
+  }
+  function resetActive(expectedId, pausedOnly = false) {
+    const reset = mutate(s => {
+      if (!s.active || s.active.id !== expectedId || (pausedOnly && (s.active.runningSince !== null || s.active.holding))) return false;
+      s.active = null;
+      return true;
+    });
+    if (reset) {
+      alerts.stop();
+      hapticPlayer.stop();
+      clearStartWave();
+      $('liveStatus').textContent = 'Timer reset and ready to start.';
+    }
+  }
+  let resetCaseId = null;
+  const restartHold = AfterglowGestures.createHold({
+    begin() { if (!canResetPaused()) return false; resetCaseId = state.active.id; return true; },
+    cancel() { resetCaseId = null; },
+    complete() { const id = resetCaseId; resetCaseId = null; if (id && canResetPaused()) resetActive(id, true); },
+    progress(value, active) {
+      const button = $('discardButton'), left = $('restartLeft');
+      button.classList.toggle('restart-holding', active);
+      button.style.setProperty('--restart-progress', value);
+      left.hidden = !active;
+      if (active) {
+        const label = (Math.ceil((1-value)*10)/10).toFixed(1)+' s';
+        if (left.textContent !== label) left.textContent = label;
+      }
+    }
+  });
+  const restartGesture = AfterglowGestures.bindRestartKey({canRestart:canResetPaused,hold:restartHold});
   function recoverHold() {
     if (state.active?.holding && !hold.isActive()) mutate(s => E.cancelHold(s));
   }
@@ -301,7 +338,7 @@
   function chooseDuration(ms) {
     clearCelebration();
     const started = mutate(s => E.restartDuration(s, ms));
-    if (started) { $('durationDialog').close(); playAction('start'); toast('Fresh timer started · default saved'); }
+    if (started) { $('durationDialog').close(); alerts.playStart(); playAction('start'); toast('Fresh timer started · default saved'); }
   }
   [5,10,15,18,20,25,30,45].forEach(value => {
     const button = node('button', 'secondary-button', `${value} min`);
@@ -309,7 +346,10 @@
     $('durationPresets').append(button);
   });
   $('durationForm').onsubmit = event => { event.preventDefault(); chooseDuration(Math.round(Number($('durationMinutes').value) * 60000)); };
-  $('discardButton').onclick = () => confirm('Discard this timer?', 'This case won’t be saved or earn money.', () => mutate(s => { s.active = null; }));
+  $('discardButton').onclick = () => {
+    const id = state.active?.id;
+    if (id) confirm('Discard this timer?', 'This case won’t be saved or earn money.', () => resetActive(id));
+  };
   function star(type) {
     const button = node('button', 'star-button', type.favorite ? '★' : '☆');
     button.setAttribute('aria-label', `${type.favorite ? 'Unfavorite' : 'Favorite'} ${type.name}`);
@@ -606,7 +646,7 @@
     const f = $('goalForm').elements;
     f.goalName.value = state.settings.goalName; f.goalAmount.value = (state.settings.goalCents / 100).toFixed(2);
     Object.entries(state.settings.alerts).forEach(([key,value]) => { const field=$(key+'Alert'); if(typeof value==='boolean')field.checked=value;else field.value=value; });
-    ['sound', 'haptics', 'motion', 'keepAwake', 'countUp', 'holdToComplete'].forEach(key => { $(key + 'Setting').checked = state.settings[key]; });
+    ['sound', 'startSound', 'haptics', 'motion', 'keepAwake', 'countUp', 'holdToComplete'].forEach(key => { $(key + 'Setting').checked = state.settings[key]; });
     const modalities = [...new Set(state.types.map(t => t.modality))];
     $('bulkModality').replaceChildren(...modalities.map(m => new Option(m, m)));
     $('modalities').replaceChildren(...modalities.map(m => new Option(m, m)));
@@ -655,7 +695,7 @@
     const saved = mutate(s => { const index = s.types.findIndex(t => t.id === type.id); if (index < 0) s.types.push(type); else s.types[index] = type; return true; });
     if (saved) { $('typeDialog').close(); renderStudySettings(); renderPicker(); toast('Study saved'); }
   };
-  ['sound', 'haptics', 'motion', 'keepAwake', 'countUp', 'holdToComplete'].forEach(key => { $(key + 'Setting').onchange = event => { const checked = event.target.checked; if (key === 'haptics') {alerts.stop();stopHapticTest();} mutate(s => { s.settings[key] = checked; }); if (key === 'haptics') renderHapticSettings(); }; });
+  ['sound', 'startSound', 'haptics', 'motion', 'keepAwake', 'countUp', 'holdToComplete'].forEach(key => { $(key + 'Setting').onchange = event => { const checked = event.target.checked; if (key === 'startSound' && !checked) alerts.stopStart(); if (key === 'haptics') {alerts.stop();stopHapticTest();} mutate(s => { s.settings[key] = checked; }); if (key === 'haptics') renderHapticSettings(); }; });
   $('previewReward').onclick = () => { $('settingsDialog').close(); celebrate(selected().rewardCents || 200, true); };
   function backupText() {
     if (corrupt) { try { return localStorage.getItem(E.KEY) || JSON.stringify(state); } catch { /* Memory fallback. */ } }
@@ -727,14 +767,14 @@
   $('restoreJson').onclick=()=>reviewBackup($('backupJson').value);
   window.addEventListener('storage',event=> {
     if(event.key===E.KEY||event.key===null) {
-      gestures.cancel();state=readStored();render();
+      gestures.cancel();restartGesture.cancel();state=readStored();render();
       if($('pickerDialog').open)renderPicker();
       if($('settingsDialog').open){renderStudySettings();renderHapticSettings();}
     }
   });
   document.addEventListener('visibilitychange',()=> {
     if(document.visibilityState==='visible'){state=readStored();recoverHold();render();}
-    else {alerts.stop();gestures.cancel();stopHapticTest();updateWakeLock();}
+    else {alerts.stop();gestures.cancel();restartGesture.cancel();stopHapticTest();updateWakeLock();}
   });
   window.addEventListener('pageshow',()=>{state=readStored();recoverHold();render();});
   setInterval(() => { if (document.visibilityState === 'visible') {renderTimer();alerts.tick();} }, 250);

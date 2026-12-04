@@ -104,5 +104,26 @@
     document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelAll();});
     return {cancel:cancelAll};
   }
-  return {createHold,bindStartButton,bind};
+  function bindRestartKey({canRestart, hold}) {
+    let held=false;
+    const isF12=event=>event.code==='F12'||event.key==='F12';
+    function cancel(){held=false;hold.cancel();}
+    window.addEventListener('keydown',event=>{
+      if(!isF12(event)||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing)return;
+      if(held&&event.repeat){event.preventDefault();event.stopPropagation();return;}
+      if(!canRestart()||event.target?.closest?.('input,textarea,select,[contenteditable],[role="textbox"]'))return;
+      event.preventDefault();event.stopPropagation();
+      if(!held&&!event.repeat&&hold.start())held=true;
+    },true);
+    window.addEventListener('keyup',event=>{
+      if(!isF12(event)||!held)return;
+      event.preventDefault();event.stopPropagation();
+      held=false;
+      if(canRestart())hold.release();else hold.cancel();
+    },true);
+    window.addEventListener('blur',cancel);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
+    return {cancel};
+  }
+  return {createHold,bindStartButton,bind,bindRestartKey};
 });

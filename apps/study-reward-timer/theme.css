@@ -82,3 +82,20 @@ body.reduce-motion .ambient:after{animation:none;opacity:0}body.reduce-motion .a
 }
 body.reduce-motion .timer-face.start-wave::after{animation:none;opacity:.85}
 @media(prefers-reduced-motion:reduce){.timer-face.start-wave::after{animation:none;opacity:.85}}
+
+/* The existing reset icon expands into a progress pill only during the F12 hold. */
+body[data-theme] .app .discard.restart-holding{
+  width:min(216px,94%);height:42px;min-height:42px;display:flex;align-items:center;justify-content:center;gap:10px;
+  position:relative;overflow:hidden;isolation:isolate;
+  background:#fff1d0;color:#38200c;border:1px solid #f0b656;box-shadow:0 0 14px #f6a84973;
+}
+.discard.restart-holding::before{
+  content:"";position:absolute;inset:0;z-index:0;
+  background:linear-gradient(90deg,#ffb64c,#ffc657 82%,#ffeaaa);
+  transform:scaleX(var(--restart-progress,0));transform-origin:left;pointer-events:none;
+}
+.discard.restart-holding>svg,.discard.restart-holding>#restartLeft{position:relative;z-index:1}
+.discard.restart-holding>svg{transform:rotate(calc(var(--restart-progress,0)*360deg))}
+.discard>#restartLeft{font-size:13px;min-width:42px;text-align:center;font-weight:750;font-variant-numeric:tabular-nums}
+body.reduce-motion .discard.restart-holding>svg{transform:none}
+@media(prefers-reduced-motion:reduce){.discard.restart-holding>svg{transform:none}}

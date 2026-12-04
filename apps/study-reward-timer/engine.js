@@ -43,7 +43,7 @@
   }
   function fresh() {
     const types = catalogue();
-    return { version: 1, settings: { minuteHapticVersion: 1, alerts: alertDefaults(), goalCents: 90000, goalName: 'Steam Deck · 512GB OLED', studySort: 'recent', sound: false, haptics: true, hapticPattern: 'rise-snap', hapticStrength: 80, hapticEngine: 'auto', hapticEvents: hapticDefaults(), holdToComplete: true, holdDefaultVersion: 1, motion: true, keepAwake: true, countUp: false }, customHaptics: [], futureGoals: [], types, selectedTypeId: types[0].id, recentTypeIds: [types[0].id], records: [], active: null };
+    return { version: 1, settings: { minuteHapticVersion: 1, alerts: alertDefaults(), goalCents: 90000, goalName: 'Steam Deck · 512GB OLED', studySort: 'recent', sound: false, startSound: true, haptics: true, hapticPattern: 'rise-snap', hapticStrength: 80, hapticEngine: 'auto', hapticEvents: hapticDefaults(), holdToComplete: true, holdDefaultVersion: 1, motion: true, keepAwake: true, countUp: false }, customHaptics: [], futureGoals: [], types, selectedTypeId: types[0].id, recentTypeIds: [types[0].id], records: [], active: null };
   }
   function selectType(state, typeId) {
     if (state.active) return false;
@@ -170,7 +170,7 @@
     const types = clone(data.types);
     // Older/custom catalogues may predate CAP. Keep existing edited targets intact.
     if (!typeIds.has('ct-body-2') && types.length < 2000) types.push(catalogue().find(t => t.id === 'ct-body-2'));
-    return { ...clone(data), types, recentTypeIds: clone(recentTypeIds), settings: { ...clone(s), minuteHapticVersion: 1, alerts, studySort, hapticPattern, hapticStrength, hapticEngine, hapticEvents: clone(hapticEvents), holdToComplete, holdDefaultVersion: 1 }, customHaptics: clone(customHaptics), futureGoals: clone(goals) };
+    return { ...clone(data), types, recentTypeIds: clone(recentTypeIds), settings: { ...clone(s), startSound: s.startSound !== false, minuteHapticVersion: 1, alerts, studySort, hapticPattern, hapticStrength, hapticEngine, hapticEvents: clone(hapticEvents), holdToComplete, holdDefaultVersion: 1 }, customHaptics: clone(customHaptics), futureGoals: clone(goals) };
   }
   function validCustomHaptic(p) {
     return p && text(p.id,80) && p.id.startsWith('custom-') && text(p.name,60) && number(p.durationMs,200,3000) && typeof p.snap === 'boolean' && Array.isArray(p.points) && p.points.length >= 2 && p.points.length <= 32 && p.points[0]?.at === 0 && p.points.at(-1)?.at === p.durationMs && p.points.every((point,i) => point && number(point.at,0,p.durationMs) && number(point.intensity,0,1) && number(point.sharpness,0,1) && (i === 0 || point.at - p.points[i-1].at >= 10));

@@ -16,6 +16,7 @@
     const player=haptics.createPlayer(navigator);
     const AudioContext=env.AudioContext||env.webkitAudioContext;
     let audioContext=null,bufferPromise=null,chimeSource=null,chimeGeneration=0,restoreAudioSession=null;
+    let startBytes=null,startBuffer=null,startSource=null,startGeneration=0;
     let previous=null,alarmId=null,audioUntil=0,vibrationUntil=0,nextBeat=0,nextWave=0,preview=false,mutedId=null,utterance=null,speechUntil=0;
     function context(){
       if(!AudioContext||typeof env.fetch!=='function')throw new Error('Web Audio unavailable');
@@ -45,10 +46,47 @@
       if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();}
       restoreAudioSession?.();restoreAudioSession=null;
     }
+    function stopStart(){
+      ++startGeneration;
+      const source=startSource;startSource=null;
+      if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();}
+      if(!audioUntil){restoreAudioSession?.();restoreAudioSession=null;}
+    }
+    function cacheStartBytes(){
+      if(!startBytes&&typeof env.fetch==='function'){
+        startBytes=env.fetch('start-808.wav').then(response=>{
+          if(!response.ok)throw new Error('Start sound unavailable');
+          return response.arrayBuffer();
+        }).catch(error=>{startBytes=null;throw error;});
+      }
+      return startBytes;
+    }
+    function playStart(){
+      if(getState().settings.startSound===false||audioUntil)return;
+      stopStart();
+      const generation=++startGeneration, requested=clock();
+      useTransientAudio();
+      const failed=()=>{if(generation===startGeneration)stopStart();};
+      try{
+        const ctx=context();
+        const ready=ctx.state==='running'?Promise.resolve():ctx.resume();
+        startBuffer??=cacheStartBytes().then(bytes=>ctx.decodeAudioData(bytes.slice(0)))
+          .catch(error=>{startBuffer=null;throw error;});
+        Promise.all([ready,startBuffer]).then(([,buffer])=>{
+          if(generation!==startGeneration)return;
+          if(ctx.state!=='running'||clock()-requested>600){stopStart();return;}
+          const source=startSource=ctx.createBufferSource();
+          source.buffer=buffer;source.connect(ctx.destination);
+          source.onended=()=>{if(generation===startGeneration)stopStart();};
+          source.start();
+        }).catch(failed);
+      }catch{failed();}
+    }
+    if(getState().settings.startSound!==false)cacheStartBytes()?.catch(()=>{});
     function stop(){
       if(alarmId)mutedId=alarmId;
       alarmId=null;vibrationUntil=0;preview=false;
-      onAlarm(false);player.stop();releaseChime();
+      onAlarm(false);player.stop();stopStart();releaseChime();
       if(utterance){env.speechSynthesis?.cancel();utterance=null;}speechUntil=0;
     }
     function unlock(){
@@ -163,7 +201,7 @@
         nextWave=now+Math.max(3000,haptics.duration(haptics.get(s.settings.hapticEvents.warning.pattern,s.customHaptics))+350);
       }
     }
-    return {tick,stop,unlock,announce,alarm,testHaptic};
+    return {tick,stop,unlock,announce,alarm,testHaptic,playStart,stopStart};
   }
   return {create,crossing};
 });
