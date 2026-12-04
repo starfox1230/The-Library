@@ -723,20 +723,40 @@
   });
   window.addEventListener('pageshow',()=>{state=readStored();recoverHold();render();});
   setInterval(() => { if (document.visibilityState === 'visible') {renderTimer();alerts.tick();} }, 250);
-  // Space can start a study; the other shortcuts only pause or resume one.
+  // READY takes a plain Space even if a button kept focus after the last action.
   const pauseKeys = new Set(['F1', 'ArrowLeft', 'ArrowRight', 'Space']);
-  document.addEventListener('keydown', event => {
-    const key = event.code && event.code !== 'Unidentified' ? event.code :
-      event.key === ' ' ? 'Space' : event.key;
-    if (corrupt || event.defaultPrevented || event.isComposing ||
-        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-        !pauseKeys.has(key) || (!state.active && key !== 'Space') ||
-        document.querySelector('dialog[open]') ||
-        event.target.closest('button,a,input,select,textarea,[contenteditable],summary')) return;
+  const timerKey = event => event.code === 'Space' || event.key === ' ' || event.key === 'Spacebar' || event.key === 'Space'
+    ? 'Space' : (event.code && event.code !== 'Unidentified' ? event.code : event.key);
+  let readySpaceHeld = false;
+  window.addEventListener('keydown', event => {
+    const key = timerKey(event);
+    if (key === 'Space' && readySpaceHeld && event.repeat) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (corrupt || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        !pauseKeys.has(key) || document.querySelector('dialog[open]')) return;
+    const target = event.target instanceof Element ? event.target : document.activeElement;
+    if (target?.closest('input,select,textarea,[contenteditable],[role="textbox"],[role="combobox"]')) return;
+    if (!state.active) {
+      if (key !== 'Space') return;
+      if (event.repeat) { event.preventDefault(); return; }
+      readySpaceHeld = true;
+    } else if (event.defaultPrevented || target?.closest('button,a,summary,[role="menuitem"]')) {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat) toggleTimer();
   }, true);
+  window.addEventListener('keyup', event => {
+    if (timerKey(event) !== 'Space' || !readySpaceHeld) return;
+    readySpaceHeld = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+  window.addEventListener('blur', () => { readySpaceHeld = false; });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
   render();
 })();
