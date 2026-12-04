@@ -40,7 +40,11 @@
       if(pointers.size>1)cancelAll();
     },true);
     for(const name of ['pointerup','pointercancel']) document.addEventListener(name,event=>pointers.delete(event.pointerId),true);
+    const fundCard = main.querySelector?.('.fund');
     main.addEventListener('pointerdown',event=> {
+      // Leave the strip below the fund card free for the phone's home swipe.
+      const fundBounds = fundCard?.getBoundingClientRect();
+      if (fundBounds?.height > 0 && event.clientY >= fundBounds.bottom) return;
       if(!event.isPrimary||event.button!==0||pointers.size>1||!canInteract()||event.target.closest('button,input,textarea,select,a,summary,label,[contenteditable],dialog'))return;
       event.preventDefault();toggle();
       clearTap();tap={id:event.pointerId,x:event.clientX,y:event.clientY,at:performance.now(),long:false};
