@@ -50,7 +50,7 @@
     catch { corrupt = true; storageWarning('Saved data could not be read. Export the original backup in Settings → Data, then restore a valid backup. Existing data has not been overwritten.'); return state; }
   }
   state = readStored();
-  const alerts = AfterglowAlerts.create({haptics:H, navigator, getState:()=>state, elapsed:E.elapsed, onAlarm:active=>{$('dismissAlarm').hidden=!active;}, status:message=>{$('alertStatus').textContent=message;}});
+  const alerts = AfterglowAlerts.create({haptics:H, navigator, getState:()=>state, elapsed:E.elapsed, soundGain:E.soundGain, onAlarm:active=>{$('dismissAlarm').hidden=!active;}, status:message=>{$('alertStatus').textContent=message;}});
   function mutate(fn) {
     const latest = readStored();
     if (corrupt) { toast('Restore a valid backup before changing data.'); return null; }
@@ -162,7 +162,8 @@
     $('particles').replaceChildren();
   }
   function chime() {
-    if (!state.settings.sound) return;
+    const volume = E.soundGain(state.settings.alerts, 'successVolume');
+    if (!state.settings.sound || !volume) return;
     try {
       audio ||= new (window.AudioContext || window.webkitAudioContext)();
       audio.resume().catch(() => {});
@@ -170,7 +171,7 @@
         const oscillator = audio.createOscillator(), gain = audio.createGain();
         const at = audio.currentTime + i * .075;
         oscillator.type = 'sine'; oscillator.frequency.value = frequency;
-        gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(.045, at + .012); gain.gain.exponentialRampToValueAtTime(.001, at + .48);
+        gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(.045 * volume, at + .012); gain.gain.exponentialRampToValueAtTime(.001 * volume, at + .48);
         oscillator.connect(gain).connect(audio.destination); oscillator.start(at); oscillator.stop(at + .5);
       });
     } catch { /* Sound must never block completing a case. */ }
@@ -659,7 +660,12 @@
   function populateSettings() {
     const f = $('goalForm').elements;
     f.goalName.value = state.settings.goalName; f.goalAmount.value = (state.settings.goalCents / 100).toFixed(2);
-    Object.entries(state.settings.alerts).forEach(([key,value]) => { const field=$(key+'Alert'); if(typeof value==='boolean')field.checked=value;else field.value=value; });
+    Object.keys(E.alertDefaults()).forEach(key => {
+      const value=state.settings.alerts[key], field=$(key+'Alert');
+      if(typeof value==='boolean')field.checked=value;
+      else field.value=value;
+      if(Object.hasOwn(E.SOUND_VOLUME_LIMITS,key))$(key+'Percent').textContent=value+'%';
+    });
     ['sound', 'startSound', 'haptics', 'motion', 'keepAwake', 'countUp', 'holdToComplete'].forEach(key => { $(key + 'Setting').checked = state.settings[key]; });
     const modalities = [...new Set(state.types.map(t => t.modality))];
     $('bulkModality').replaceChildren(...modalities.map(m => new Option(m, m)));
@@ -669,7 +675,20 @@
   $('settingsButton').onclick = () => { state = readStored(); populateSettings(); open($('settingsDialog')); };
   $('goalForm').onsubmit = event => { event.preventDefault(); const f = event.currentTarget.elements; const name = f.goalName.value.trim(); if (!name) return toast('Enter a goal name.'); mutate(s => { s.settings.goalName = name; s.settings.goalCents = Math.round(Number(f.goalAmount.value) * 100); }); toast('Goal saved'); };
   Object.entries(E.alertDefaults()).forEach(([key,value]) => {
-    $(key+'Alert').onchange=event=>{
+    const field=$(key+'Alert');
+    if(Object.hasOwn(E.SOUND_VOLUME_LIMITS,key)){
+      field.oninput=()=>{
+        const next=Number(field.value);
+        $(key+'Percent').textContent=next+'%';
+        if(key==='bellVolume'||key==='masterVolume')alerts.setBellVolume({...state.settings.alerts,[key]:next});
+      };
+      field.onchange=()=>{
+        const next=Number(field.value);
+        if(Number.isInteger(next)&&next>=0&&next<=E.SOUND_VOLUME_LIMITS[key])mutate(s=>{s.settings.alerts[key]=next;});
+      };
+      return;
+    }
+    field.onchange=event=>{
       const next=typeof value==='boolean'?event.target.checked:Number(event.target.value);
       if(typeof value!=='boolean' && (!Number.isInteger(next)||next<1||next>(key==='warningMinutes'?30:120))) {event.target.value=state.settings.alerts[key];return;}
       alerts.stop(); alerts.unlock(); mutate(s=>{s.settings.alerts[key]=next;});

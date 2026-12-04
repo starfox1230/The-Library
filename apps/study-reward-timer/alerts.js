@@ -12,11 +12,11 @@
       remaining:Math.ceil(current.left/60000)<Math.ceil(previous.left/60000)&&current.left>0,
       deadline:previous.left>0&&current.left<=0};
   }
-  function create({haptics,navigator,getState,elapsed,status=()=>{},onAlarm=()=>{},clock=Date.now,env=globalThis}) {
+  function create({haptics,navigator,getState,elapsed,status=()=>{},onAlarm=()=>{},clock=Date.now,env=globalThis,soundGain=(a,k)=>(a.masterVolume??100)*(a[k]??(k==='bellVolume'?130:100))/10000}) {
     const player=haptics.createPlayer(navigator);
     const AudioContext=env.AudioContext||env.webkitAudioContext;
-    let audioContext=null,bufferPromise=null,chimeSource=null,chimeGeneration=0,restoreAudioSession=null;
-    let startBytes=null,startBuffer=null,startSource=null,startGeneration=0;
+    let audioContext=null,bufferPromise=null,chimeSource=null,bellGain=null,chimeGeneration=0,restoreAudioSession=null;
+    let startBytes=null,startBuffer=null,startSource=null,startGain=null,startGeneration=0;
     let previous=null,alarmId=null,audioUntil=0,vibrationUntil=0,nextBeat=0,nextWave=0,preview=false,mutedId=null,utterance=null,speechUntil=0,voiceAlarm=false;
     function context(){
       if(!AudioContext||typeof env.fetch!=='function')throw new Error('Web Audio unavailable');
@@ -44,12 +44,14 @@
       ++chimeGeneration;audioUntil=0;
       const source=chimeSource;chimeSource=null;
       if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();}
+      bellGain?.disconnect();bellGain=null;
       restoreAudioSession?.();restoreAudioSession=null;
     }
     function stopStart(){
       ++startGeneration;
       const source=startSource;startSource=null;
       if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();}
+      startGain?.disconnect();startGain=null;
       if(!audioUntil){restoreAudioSession?.();restoreAudioSession=null;}
     }
     function cacheStartBytes(){
@@ -62,7 +64,7 @@
       return startBytes;
     }
     function playStart(){
-      if(getState().settings.startSound===false||audioUntil)return;
+      if(getState().settings.startSound===false||audioUntil||!soundGain(getState().settings.alerts,'startVolume'))return;
       stopStart();
       const generation=++startGeneration, requested=clock(), activeId=getState().active?.id;
       useTransientAudio();
@@ -76,7 +78,9 @@
           if(generation!==startGeneration)return;
           if(ctx.state!=='running'||clock()-requested>1100||getState().active?.id!==activeId){stopStart();return;}
           const source=startSource=ctx.createBufferSource();
-          source.buffer=buffer;source.connect(ctx.destination);
+          const gain=startGain=ctx.createGain();
+          gain.gain.value=soundGain(getState().settings.alerts,'startVolume');
+          source.buffer=buffer;source.connect(gain);gain.connect(ctx.destination);
           source.onended=()=>{if(generation===startGeneration)stopStart();};
           source.start();
         }).catch(failed);
@@ -118,7 +122,9 @@
           if(ctx.state!=='running'){failed();return;}
           const source=chimeSource=ctx.createBufferSource();
           source.buffer=buffer;source.loop=true;
-          source.connect(ctx.destination);
+          bellGain=ctx.createGain();
+          bellGain.gain.value=soundGain(getState().settings.alerts,'bellVolume');
+          source.connect(bellGain);bellGain.connect(ctx.destination);
           source.onended=()=>{if(generation===chimeGeneration)releaseChime();};
           source.start();
           source.stop(ctx.currentTime+remaining/1000);
@@ -155,6 +161,8 @@
       cancelSpeech();
       const message=new env.SpeechSynthesisUtterance(text);
       message.lang='en-US';message.rate=1;
+      message.volume=Math.min(1,soundGain(getState().settings.alerts,'voiceVolume'));
+      if(!message.volume)return true;
       utterance=message;voiceAlarm=isAlarm;speechUntil=clock()+5000;
       const finished=()=>{
         if(utterance!==message)return;
@@ -226,7 +234,10 @@
         nextWave=now+Math.max(3000,haptics.duration(haptics.get(s.settings.hapticEvents.warning.pattern,s.customHaptics))+350);
       }
     }
-    return {tick,stop,unlock,announce,alarm,testHaptic,playStart,stopStart,startAudioReady:()=>audioContext?.state==='running'};
+    function setBellVolume(alerts){
+      if(bellGain)bellGain.gain.setTargetAtTime(soundGain(alerts,'bellVolume'),audioContext.currentTime,.02);
+    }
+    return {tick,stop,unlock,announce,alarm,testHaptic,playStart,stopStart,setBellVolume,startAudioReady:()=>audioContext?.state==='running'};
   }
   return {create,crossing};
 });

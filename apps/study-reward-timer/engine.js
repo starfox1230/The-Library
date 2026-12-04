@@ -14,8 +14,17 @@
     const option = (pattern, strength = 60) => ({ enabled: true, pattern, strength, engine: 'auto' });
     return { minute: option('pocket-pulse',100), warning: option('breathing',60), alarm: option('heartbeat',80), start: option('soft-click'), pause: option('soft-click', 40), resume: option('clean-click', 60), hold: option('hold-rise', 80), complete: { enabled: true, pattern: settings.hapticPattern || 'rise-snap', strength: settings.hapticStrength || 80, engine: settings.hapticEngine || 'auto' } };
   }
+  const SOUND_VOLUME_LIMITS = Object.freeze({masterVolume:100,startVolume:140,successVolume:200,bellVolume:200,voiceVolume:100});
+  function soundGain(alerts, key) {
+    const defaults=alertDefaults();
+    const clamp=kind=>{
+      const raw=alerts?.[kind]??defaults[kind];
+      return Math.max(0,Math.min(SOUND_VOLUME_LIMITS[kind],Number.isFinite(raw)?raw:defaults[kind]))/100;
+    };
+    return clamp('masterVolume')*clamp(key);
+  }
   function alertDefaults() {
-    return { continueOvertime: false, minuteHaptic: false, warningHaptic: false, warningMinutes: 2, spokenMinutes: false, speakUnits: false, speakOver: false, audioAlarm: false, audioAlarmVoice: false, audioSeconds: 5, vibrationAlarm: false, vibrationSeconds: 30 };
+    return { masterVolume: 100, startVolume: 100, successVolume: 100, bellVolume: 130, voiceVolume: 100, continueOvertime: false, minuteHaptic: false, warningHaptic: false, warningMinutes: 2, spokenMinutes: false, speakUnits: false, speakOver: false, audioAlarm: false, audioAlarmVoice: false, audioSeconds: 5, vibrationAlarm: false, vibrationSeconds: 30 };
   }
   function catalogue() {
     const groups = [
@@ -153,6 +162,7 @@
     if (s.holdDefaultVersion !== undefined && s.holdDefaultVersion !== 1) throw new Error('Invalid completion preferences in backup.');
     // Apply the new hold default once; later explicit opt-outs survive reload and restore.
     const alerts = { ...alertDefaults(), ...s.alerts };
+    if (Object.entries(SOUND_VOLUME_LIMITS).some(([k,max])=>!Number.isInteger(alerts[k])||!number(alerts[k],0,max))) throw new Error('Invalid sound volumes in backup.');
     // Older versions appended “over” only when speaking units; retain that choice.
     if (s.alerts?.speakOver === undefined) alerts.speakOver = s.alerts?.speakUnits === true;
     if ((s.alerts !== undefined && (!s.alerts || typeof s.alerts !== 'object' || Array.isArray(s.alerts))) || !['continueOvertime','minuteHaptic','warningHaptic','spokenMinutes','speakUnits','speakOver','audioAlarm','audioAlarmVoice','vibrationAlarm'].every(k => typeof alerts[k] === 'boolean') || !number(alerts.warningMinutes,1,30) || !Number.isInteger(alerts.warningMinutes) || !['audioSeconds','vibrationSeconds'].every(k => Number.isInteger(alerts[k]) && number(alerts[k],1,120))) throw new Error('Invalid timer alerts in backup.');
@@ -185,5 +195,5 @@
     const rows = records.map(r => [r.id, new Date(r.startedAt).toISOString(), new Date(r.completedAt).toISOString(), r.modality, r.group, r.typeName, (r.elapsedMs / 60000).toFixed(3), (r.targetMs / 60000).toFixed(3), (r.rewardCents / 100).toFixed(2), r.elapsedMs <= r.targetMs ? 'yes' : 'no', (payout(r) / 100).toFixed(2)]);
     return [['ID', 'Started (UTC)', 'Completed (UTC)', 'Modality', 'Group', 'Study', 'Active minutes', 'Target minutes', 'Available USD', 'Within target', 'Earned USD'], ...rows].map(row => row.map(cell).join(',')).join('\r\n');
   }
-  return { KEY, MAX_TIME, STUDY_SORTS, id, clone, catalogue, fresh, selectType, sortTypes, elapsed, payout, total, start, pause, resume, beginHold, cancelHold, restartDuration, finish, validate, validCustomHaptic, hapticDefaults, alertDefaults, csv };
+  return { KEY, MAX_TIME, STUDY_SORTS, id, clone, catalogue, fresh, selectType, sortTypes, elapsed, payout, total, start, pause, resume, beginHold, cancelHold, restartDuration, finish, validate, validCustomHaptic, hapticDefaults, alertDefaults, SOUND_VOLUME_LIMITS, soundGain, csv };
 });
