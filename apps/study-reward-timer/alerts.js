@@ -14,18 +14,44 @@
   }
   function create({haptics,navigator,getState,elapsed,status=()=>{},onAlarm=()=>{},clock=Date.now,env=globalThis}) {
     const player=haptics.createPlayer(navigator);
-    const bell=env.Audio?new env.Audio('alarm.wav'):null;
+    const bell=env.Audio?new env.Audio():null;
     if(bell){bell.loop=true;bell.preload='auto';}
+    let bellLoaded=false,priming=false,primed=false,bellGeneration=0;
     let previous=null, alarmId=null, audioUntil=0, vibrationUntil=0, nextBeat=0, nextWave=0, preview=false, mutedId=null, utterance=null, speechUntil=0;
+    function loadBell(){
+      if(!bellLoaded){bell.src='alarm.wav';bellLoaded=true;}
+    }
+    function releaseBell(){
+      ++bellGeneration;
+      priming=false;audioUntil=0;
+      if(!bellLoaded)return;
+      bellLoaded=false;
+      // Don't leave a paused, seekable alarm for Bluetooth Play to restart.
+      bell.pause();
+      bell.removeAttribute('src');
+      bell.load();
+      bell.muted=false;
+    }
+    bell?.addEventListener('pause',()=>{
+      if(audioUntil&&bell.paused)releaseBell();
+    });
     function stop(){
       if(alarmId)mutedId=alarmId;
       alarmId=null;audioUntil=0;vibrationUntil=0;preview=false;
-      onAlarm(false);player.stop();if(bell){bell.pause();bell.currentTime=0;}
+      onAlarm(false);player.stop();releaseBell();
       if(utterance){env.speechSynthesis?.cancel();utterance=null;}speechUntil=0;
     }
     function unlock(){
-      // Best effort media activation during a deliberate tap, without audible output.
-      if(bell&&!audioUntil){bell.muted=true;const attempt=bell.play();attempt?.then(()=>{if(!audioUntil){bell.pause();bell.currentTime=0;}bell.muted=false;}).catch(()=>{bell.muted=false;});}
+      // Prime the same element once, only when the user enabled the alarm.
+      if(!bell||primed||priming||audioUntil||!getState().settings.alerts.audioAlarm)return;
+      loadBell();priming=true;bell.muted=true;
+      const generation=++bellGeneration;
+      Promise.resolve(bell.play()).then(()=>{
+        if(generation!==bellGeneration)return;
+        primed=true;releaseBell();
+      },()=>{
+        if(generation===bellGeneration)releaseBell();
+      });
     }
     function play(event){
       const s=getState(),config=s.settings.hapticEvents[event];
@@ -65,13 +91,23 @@
       audioUntil=a.audioAlarm?now+a.audioSeconds*1000:0;
       vibrationUntil=a.vibrationAlarm&&s.settings.haptics?now+a.vibrationSeconds*1000:0;
       nextBeat=0;
-      if(audioUntil&&bell){bell.muted=false;bell.currentTime=0;bell.play()?.catch(()=>{audioUntil=0;status('Audio was blocked. Tap Test time-up alarms to enable playback.');});}
+      if(audioUntil&&bell){
+        loadBell();bell.muted=false;
+        const generation=++bellGeneration;
+        Promise.resolve(bell.play()).then(()=>{
+          if(generation===bellGeneration)primed=true;
+        },()=>{
+          if(generation!==bellGeneration)return;
+          primed=false;releaseBell();
+          status('Audio was blocked. Tap Test time-up alarms to enable playback.');
+        });
+      }
       if(test)status(audioUntil||vibrationUntil?'Previewing enabled time-up alarms. Tap Stop alerts to end early.':'Enable a time-up alarm to preview it.');
       onAlarm(!!(audioUntil||vibrationUntil));
       service(now);
     }
     function service(now){
-      if(audioUntil&&now>=audioUntil){bell?.pause();audioUntil=0;}
+      if(audioUntil&&now>=audioUntil)releaseBell();
       if(vibrationUntil&&now>=vibrationUntil){player.stop();vibrationUntil=0;}
       if(vibrationUntil&&now>=nextBeat){play('alarm');nextBeat=now+Math.max(1600,haptics.duration(haptics.get(getState().settings.hapticEvents.alarm.pattern,getState().customHaptics))+350);}
       if(!audioUntil&&!vibrationUntil){alarmId=null;preview=false;onAlarm(false);}
