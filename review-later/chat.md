@@ -44,7 +44,59 @@ Be flexible if the conversation reveals another useful category or task.
 
 # Anki Speed Streak — Review Later
 
-Updated: 2026-12-05 23:11 Central Standard Time
-Cards: 0
+Updated: 2026-12-05 23:44 Central Standard Time
+Cards: 3
 
-No currently blue cards were seen in this period.
+## Card 1
+
+Deck: Saved Cards
+Flagged: 2026-09-30T07:52:00-05:00
+Last seen: 2026-12-05T23:42:45-06:00
+Card ID: 1789015833872
+Note ID: 1789015833870
+
+Question:
+00:12
+
+[...] are brain-perfusion tracers that cross the blood-brain barrier and produce parenchymal brain uptake.
+
+Answer:
+00:12
+
+Tc-99m ECD and Tc-99m HMPAO are brain-perfusion tracers that cross the blood-brain barrier and produce parenchymal brain uptake.
+
+## Card 2
+
+Deck: .NEW::Audio
+Flagged: 2026-04-27T05:55:17-05:00
+Last seen: 2026-12-05T23:42:13-06:00
+Card ID: 1763769382858
+Note ID: 1763769382857
+
+Question:
+00:12
+
+For solitary fibrous tumor of the pleura, the [...] morphology is associated with the highest risk of local recurrence.
+
+Answer:
+00:12
+
+For solitary fibrous tumor of the pleura, the sessile morphology is associated with the highest risk of local recurrence.
+
+## Card 3
+
+Deck: .NEW::Audio
+Flagged: 2026-10-19T12:40:50-05:00
+Last seen: 2026-12-05T23:40:05-06:00
+Card ID: 1761622373549
+Note ID: 1761622373547
+
+Question:
+00:12
+
+The units of measure for radioactivity are [...].
+
+Answer:
+00:12
+
+The units of measure for radioactivity are the curie (Ci) or becquerel (Bq).
