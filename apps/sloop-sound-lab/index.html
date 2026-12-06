@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SLOOP Sound Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#10151c;--panel:#19222d;--line:#334152;--ink:#f1f5fa;--dim:#bac8d6;--mint:#83f0cb;--gold:#ffd17e}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top right,#203945,var(--bg) 43%);color:var(--ink);font:15px system-ui,sans-serif}main{max-width:1230px;margin:auto;padding:28px 24px 44px}h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,5vw,54px);line-height:1.05;letter-spacing:-.045em}h2{font-size:20px}h3{font-size:16px}.eyebrow{color:var(--mint);font-size:12px;font-weight:800;letter-spacing:.15em;text-transform:uppercase;margin-bottom:8px}.muted,small{color:var(--dim)}header p{margin-top:10px}header{margin-bottom:22px}.transfer textarea{width:100%;resize:vertical;min-height:100px;color:var(--ink);background:#121924;border:1px solid var(--line);border-radius:9px;padding:9px;font:13px monospace}.transfer .row{margin:8px 0}.mobile-browse{display:none}
+button,select,input[type=search]{font:inherit;color:var(--ink);background:#222e3b;border:1px solid var(--line);border-radius:9px;padding:8px 11px}button,select{cursor:pointer}button:hover,button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--mint);outline-offset:1px}button.primary{font-weight:800;background:var(--mint);color:#0c241c;border:0}button[disabled]{opacity:.4;cursor:default}.card{background:var(--panel);border-radius:16px;border:1px solid var(--line);padding:16px}.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.spread{justify-content:space-between}.main-grid{display:grid;grid-template-columns:minmax(245px,1fr) minmax(0,2.25fr);gap:16px}.stage{display:grid;gap:14px;align-content:start}.filters{margin:10px 0;display:grid;gap:8px}.filters input{width:100%}.list{display:grid;gap:5px;max-height:493px;overflow:auto;padding:3px}.sound{text-align:left;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px}.sound span:first-child{min-width:0}.sound small{display:block;font-size:11px}.sound[aria-current=true]{background:#254a46;border-color:var(--mint)}.rank{color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}.stars{white-space:nowrap}.stars button{padding:4px 6px;font-size:22px;line-height:1;border:none;background:none;color:#a7b6c6}.stars button.on{color:var(--gold)}.stars button.on:hover,.stars button:hover{color:#ffe8b8}
+.keys{position:relative;height:160px;isolation:isolate;margin-top:10px}.keys button{position:absolute;padding:6px 0;display:flex;align-items:center;justify-content:end;flex-direction:column;font-size:12px;font-weight:750;touch-action:none;user-select:none}.keys button b{font-size:15px}.keys .white{height:100%;background:#e2e9ee;color:#16212b;z-index:1}.keys .black{height:60%;background:#202936;color:#fff;z-index:2;border:2px solid #111923}.keys button.active,.pads button.active{background:#61e9b7;color:#112b20}.pads{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin-top:10px}.pads button{touch-action:none;user-select:none;padding:6px 3px;min-height:49px;font-size:10px}.pads b{display:block;font-size:15px;color:var(--mint)}.pads button.active b{color:#112b20}#mapping{margin-top:9px}.metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.metric{background:#121924;border:1px solid #334152;border-radius:11px;padding:8px}.metric strong{display:block;font-variant-numeric:tabular-nums;font-size:clamp(16px,2.7vw,24px)}.meter{display:block;margin:4px 0 8px;width:100%;height:14px;accent-color:var(--mint)}details{margin-top:10px}summary{cursor:pointer;color:var(--mint)}table{border-collapse:collapse;width:100%;font-size:13px;margin-top:6px}th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}td:nth-child(2){white-space:nowrap}.saving{color:var(--mint)}footer{margin-top:16px}a{color:var(--mint)}.keyboard-bar{gap:6px}.keyboard-bar label{cursor:pointer}.error{color:#ffa6a5}.tag{font-size:11px;border:1px solid var(--line);border-radius:20px;padding:3px 7px;color:var(--dim)}.spacer{margin-bottom:8px}
+@media(max-width:820px){.mobile-browse{display:inline}main{padding:17px 12px}.main-grid{grid-template-columns:1fr}.stage{grid-row:1}.list{max-height:330px}.keys{height:120px}}@media(max-width:440px){.keys button{font-size:9px}.keys button b{font-size:11px}.card{padding:12px}.pads{grid-template-columns:repeat(4,minmax(0,1fr))}.metric{font-size:11px;padding:7px}}
+</style></head><body><main>
+<header><div class="eyebrow">FM-1 · SLOOP 2.8.5</div><h1>SLOOP Sound Lab</h1><p class="muted">Play the actual presets. Rank what you’d miss. See what could fit.</p></header>
+<div class="main-grid">
+<section class="card" aria-label="Sound library" id="library">
+  <div class="row spread"><h2>Sound library</h2><span id="rated" class="tag"></span></div>
+  <div class="filters"><input id="search" type="search" placeholder="Find piano, brass, 808…" aria-label="Find a sound">
+  <div class="row"><select id="filter" aria-label="Filter sounds"><option value="recorded">Recorded audio</option><option value="all">All factory sounds</option><option value="drum">Drum kits</option><option value="generated">Synthesized sounds</option><option value="starred">Rated sounds</option></select>
+  <select id="sort" aria-label="Sort sounds"><option value="bank">Bank order</option><option value="rating">Stars first</option><option value="name">Name</option></select></div></div>
+  <div id="list" class="list"></div>
+</section>
+<div class="stage">
+<section class="card" aria-label="Audition instrument">
+  <div class="row spread"><div><div id="group" class="eyebrow"></div><h2 id="soundTitle"></h2></div>
+  <div class="row"><div id="stars" class="stars" role="group" aria-label="Rate selected sound"></div><button id="clear" title="Remove rating" aria-label="Clear rating">Clear</button></div></div>
+  <p id="source" class="muted spacer"></p>
+  <div class="row keyboard-bar"><button id="start" class="primary">Enable sound</button><button id="demo">Play demo</button>
+  <button id="prev" aria-label="Previous sound">←</button><button id="next" aria-label="Next sound">→</button>
+  <label>Vol <input id="volume" aria-label="Volume" type="range" min="0" max="100" value="55" style="width:72px;vertical-align:middle"></label>
+  <span id="audioStatus" role="status" class="muted"></span><a class="mobile-browse" href="#library">Browse sounds</a></div>
+  <div id="keyboard"></div><p id="mapping" class="muted"></p>
+</section>
+<section class="card" aria-label="Flash budget" id="budget">
+  <div class="row spread"><h2>Flash budget</h2>
+  <label>Keep <select id="threshold"><option value="2">2★ and up</option><option value="3">3★ and up</option><option value="4" selected>4★ and up</option><option value="5">5★ only</option></select></label>
+  <label><input id="unrated" type="checkbox" checked> Keep unrated</label></div>
+  <div class="metric-grid"><div class="metric"><small>Projected free</small><strong id="free">–</strong></div><div class="metric"><small>Audio saved</small><strong id="saved">–</strong></div><div class="metric"><small>Usable app slot</small><strong id="total">–</strong></div></div>
+  <progress id="meter" class="meter" max="581564" aria-label="Projected app flash used"></progress>
+  <p id="estimate" class="muted"></p>
+  <details><summary>See which recordings stay or go</summary><table><thead><tr><th>Shared recording bank</th><th>Flash</th><th>What keeps it</th></tr></thead><tbody id="banks"></tbody></table></details>
+</section>
+</div>
+</div>
+<footer class="row spread"><span id="storage" class="muted" role="status"></span><div class="row"><button id="copy">Copy ratings</button><button id="paste">Paste ratings</button><button id="export">Download JSON</button><button id="import">Import ratings</button><input id="ratingFile" type="file" accept=".json,application/json" hidden></div></footer><section class="card transfer" id="transfer" hidden aria-label="Transfer ratings"><label id="transferLabel" for="transferText"></label><div class="row"><button id="applyPaste">Import pasted ratings</button><button id="closeTransfer">Close</button></div><textarea id="transferText" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></section>
+<details><summary>How to read the budget</summary><p class="muted">A sound is a preset: instrument settings, sometimes with recorded audio underneath. For example, Grand Pno, Dusty Pno and Pno Freeze all use the same piano recordings. The meter only counts a bank as removable when nothing you plan to keep uses it. Generated sounds do not add any recorded-audio savings. The estimate assumes an app rebuild that removes unused factory audio; actual results can vary slightly with table changes and alignment. The four user sample slots stay separate. Custom patches or saved songs that use removed audio would change. This page never modifies firmware.</p>
+<p class="muted"><a href="https://github.com/isod89/sloop-fm1">SLOOP source, GPL-3.0</a> · Factory recordings: CC0, see upstream attribution. <a href="https://github.com/starfox1230/The-Library/tree/main/apps/sloop-sound-lab/source">Sound Lab corresponding source and rebuild instructions</a>.</p></details>
+</main>
+<script type="module">
+'use strict';
+const BANKS = [{"id": "PIANO", "label": "Piano", "bytes": 44104}, {"id": "BASS", "label": "Acoustic bass", "bytes": 39138}, {"id": "VIBES", "label": "Vibraphone", "bytes": 33078}, {"id": "HORNS", "label": "Horns", "bytes": 26462}, {"id": "STRGS", "label": "Strings", "bytes": 19844}, {"id": "FLUTE", "label": "Flute", "bytes": 31422}, {"id": "SCRCH", "label": "Scratch", "bytes": 3020}, {"id": "PERC", "label": "Acoustic percussion", "bytes": 86144}];
+const SAMPLES = BANKS.reduce((a,b)=>a+b.bytes,0);
+const BASE=574964,CAP=581564;
+const $=s=>document.getElementById(s);
+const fmt=n=>(n/1024).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+' KiB';
+const KEYMAP=['A','W','S','E','D','F','T','G','Y','H','U','J','K','O','L','P',';',"'" ];
+const KEYCODES=['KeyA','KeyW','KeyS','KeyE','KeyD','KeyF','KeyT','KeyG','KeyY','KeyH','KeyU','KeyJ','KeyK','KeyO','KeyL','KeyP','Semicolon','Quote'];
+const GM=[36,35,38,39,42,46,44,37,40,43,48,49,51,70,63,56];
+const percussion=s=>s.drum||s.bank===7;
+const DK='12345678QWERTYUI'.split('');
+const DC=DK.map(k=>(isNaN(k)?'Key':'Digit')+k);
+const NAMES=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const STORE='sloop-sound-lab-v1';
+let selected=null,visible=[],ratings={},storage=true,octave=0, timer=[], held=new Map();
+let ctx, output, audioDsp, pressedEls=[],signalPeak=0;
+let moduleWasm;
+try {
+  const response=await fetch('./audition.wasm');
+  if(!response.ok)throw Error('Could not load sounds ('+response.status+').');
+  moduleWasm=await WebAssembly.compile(await response.arrayBuffer());
+} catch (err) { $('audioStatus').textContent=err.message+' Reload to retry.'; $('start').disabled=true; throw err; }
+const meta=new WebAssembly.Instance(moduleWasm).exports;
+function cstr(ptr) {
+  const a=new Uint8Array(meta.memory.buffer); let end=ptr;while(a[end])end++;
+  return new TextDecoder().decode(a.subarray(ptr,end));
+}
+const laneNames=Array.from({length:16},(_,i)=>cstr(meta.audition_lane_name(i)));
+const sounds=[];
+for(let e=0;e<meta.audition_catalog_count();e++){
+  const engine=cstr(meta.audition_engine_name(e));
+  for(let p=0;p<meta.audition_preset_count(e);p++){
+    const bank=meta.audition_bank(e,p);
+    sounds.push({id:'s'+e+'-'+p,e,p,bank,engine,name:cstr(meta.audition_preset_name(e,p)),drum:false});
+  }
+}
+for(let p=0;p<meta.audition_drum_count();p++){
+  sounds.push({id:'d'+p,p,bank:p<5?BANKS.findIndex(x=>x.id==='PERC'):-1,engine:cstr(meta.audition_drum_style(p)),name:cstr(meta.audition_drum_name(p)),drum:true});
+}
+const byID=new Map(sounds.map(x=>[x.id,x]));
+function normalize(obj){return Object.fromEntries(Object.entries(obj||{}).filter(([k,v])=>byID.has(k)&&Number.isInteger(v)&&v>=1&&v<=5));}
+function save() {
+  try{localStorage.setItem(STORE,JSON.stringify({ratings,threshold:$('threshold').value,unrated:$('unrated').checked,id:selected?.id}));}
+  catch{storage=false;}
+  $('storage').textContent=(storage?'Ratings save in this browser.':'Browser storage unavailable.')+' Export a copy to share or keep.';
+}
+let last={};
+try{last=JSON.parse(localStorage.getItem(STORE)||'{}')||{};}catch{storage=false;}
+ratings=normalize(last.ratings);
+if(['2','3','4','5'].includes(last.threshold))$('threshold').value=last.threshold;
+if(typeof last.unrated==='boolean')$('unrated').checked=last.unrated;
+function text(id,value){$(id).textContent=value;}
+function el(tag,cls,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n;}
+function filtered(){
+  const f=$('filter').value,q=$('search').value.trim().toLowerCase(),sort=$('sort').value;
+  return sounds.filter(s=>(f==='all'||(f==='recorded'&&s.bank>=0)||(f==='drum'&&s.drum)||(f==='generated'&&s.bank<0)||(f==='starred'&&ratings[s.id]))&&(!q||[s.name,s.engine,BANKS[s.bank]?.label].some(v=>v?.toLowerCase().includes(q))))
+  .sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):sort==='rating'?(ratings[b.id]||0)-(ratings[a.id]||0)||a.name.localeCompare(b.name):(a.bank<0?99:a.bank)-(b.bank<0?99:b.bank));
+}
+function listing(scroll=false){
+  const pos=$('list').scrollTop;visible=filtered();$('list').replaceChildren();
+  for(const s of visible){
+    const b=el('button','sound');b.dataset.id=s.id;b.setAttribute('aria-current',String(selected===s));
+    const label=el('span','',s.name); label.append(el('small','',s.bank>=0?BANKS[s.bank].label:s.drum?'Synthesized kit':s.engine));
+    b.append(label,el('span','rank',ratings[s.id]?ratings[s.id]+'★':''));
+    b.onclick=()=>choose(s);$('list').append(b);
+  }
+  if(!visible.length)$('list').append(el('p','muted','No matching sounds.'));
+  $('list').scrollTop=pos;
+  if(scroll){
+    const active=$('list').querySelector('[aria-current=true]');
+    if(active){const a=active.getBoundingClientRect(), l=$('list').getBoundingClientRect(); if(a.top<l.top||a.bottom>l.bottom) active.scrollIntoView({block:'nearest'});}
+  }
+  $('prev').disabled=$('next').disabled=visible.length<2;
+  text('rated',Object.keys(ratings).length+' / '+sounds.length+' rated');
+}
+function starUI() {
+  $('stars').replaceChildren();
+  for(let i=1;i<=5;i++){
+    const b=el('button',i<=(ratings[selected.id]||0)?'on':'','★');
+    b.setAttribute('aria-label',i+(i===1?' star':' stars'));
+    b.setAttribute('aria-pressed',String(ratings[selected.id]===i));
+    b.onclick=()=>rate(i);$('stars').append(b);
+  }
+  $('clear').disabled=!ratings[selected.id];
+}
+function rate(n){
+  if(n)ratings[selected.id]=n;else delete ratings[selected.id];
+  starUI();listing();budget();save();
+}
+function plan(){
+  const floor=Number($('threshold').value), keepUnrated=$('unrated').checked;
+  const banks=BANKS.map((bank,i)=>{
+    const refs=sounds.filter(s=>s.bank===i);
+    const keep=refs.filter(s=>ratings[s.id]?ratings[s.id]>=floor:keepUnrated);
+    return {...bank,refs,keep};
+  });
+  const savings=banks.filter(b=>!b.keep.length).reduce((a,b)=>a+b.bytes,0);
+  return {banks,savings,used:BASE-savings,free:CAP-BASE+savings};
+}
+function budget(){
+  const p=plan();text('free',fmt(p.free));text('saved',fmt(p.savings));text('total',fmt(CAP));
+  $('meter').value=p.used;
+  text('estimate',fmt(p.used)+' used after trimming. '+fmt(SAMPLES-p.savings)+' of '+fmt(SAMPLES)+' of factory recordings kept. Starts from your current Play & Learn build.');
+  $('banks').replaceChildren();
+  for(const b of p.banks){
+    const tr=el('tr');tr.append(el('td','',b.label),el('td','',fmt(b.bytes)),
+      el('td',b.keep.length?'':'saving',b.keep.length?b.keep.map(s=>s.name).join(', '):'Removable'));
+    $('banks').append(tr);
+  }
+}
+function keyboard() {
+  const drum=percussion(selected), holder=$('keyboard');holder.replaceChildren();pressedEls=[];
+  const body=el('div',drum?'pads':'keys');holder.append(body);
+  if(drum){
+    laneNames.forEach((name,i)=>addkey(body,i,DK[i],name,''));
+    $('mapping').textContent='Tap the pads or use 1–8 and Q–I. Arrow keys switch sounds. Alt + 1–5 rates.';
+  }else{
+    let white=0;
+    KEYMAP.forEach((k,i)=>{
+      const note=i+60+octave*12,name=NAMES[note%12]+(Math.floor(note/12)-1);
+      const black=name.includes('♯');
+      const b=addkey(body,i,k,name,black?'black':'white');
+      b.style.left=((black?white-.31:white)*100/11)+'%';
+      b.style.width=((black?.62:1)*100/11)+'%';
+      if(!black)white++;
+    });
+    $('mapping').textContent='Play chords with the labeled keys. Z / X shifts octave · ← / → switches sounds · Alt + 1–5 rates.';
+    const down=el('button','','Z  − octave'),up=el('button','','X  + octave');
+    down.setAttribute('aria-label','Octave down');up.setAttribute('aria-label','Octave up');
+    down.onclick=()=>shiftOct(-1);up.onclick=()=>shiftOct(1);
+    const row=el('div','row');row.style.marginTop='8px';row.append(down,up);holder.append(row);
+  }
+}
+function addkey(body,i,key,name,cls){
+  const b=el('button',cls);b.append(el('b','',key),el('span','',name));
+  b.setAttribute('aria-label',key+' plays '+name);
+  b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press('p'+e.pointerId,i);};
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>release('p'+e.pointerId);
+  b.onclick=e=>{if(e.detail===0){const id='click'+i;press(id,i);setTimeout(()=>release(id),220);}};
+  pressedEls[i]=b;body.append(b);return b;
+}
+function choose(s,scroll=false) {
+  stopAll();selected=s;
+  text('group',s.drum?'Drum kit · '+s.engine:s.engine+' preset');
+  text('soundTitle',s.name);
+  const b=BANKS[s.bank];
+  text('source',b?'Shares '+b.label+' recordings · '+fmt(b.bytes)+' once for the whole bank.':'Generated by SLOOP · no factory recordings to trim.');
+  if(output)loadSound();
+  starUI();keyboard();listing(scroll);save();
+}
+function nav(dir){
+  if(!visible.length)return;
+  const at=visible.indexOf(selected);
+  choose(visible[(at===-1?(dir>0?0:visible.length-1):at+dir+visible.length)%visible.length],true);
+}
+function shiftOct(dir){if(percussion(selected))return;stopAll();octave=Math.max(-2,Math.min(2,octave+dir));keyboard();}
+function loadSound(){
+  const w=new WebAssembly.Instance(moduleWasm).exports;
+  w.preview_init();if(selected.drum)w.audition_drum(selected.p);else w.audition_preset(selected.e,selected.p);
+  const frames=w.preview_frames(), ptr=w.preview_render();
+  audioDsp={w,frames,buf:new Float32Array(w.memory.buffer,ptr,frames*2),pos:0,frac:0,left:0,right:0,nextL:0,nextR:0};
+}
+let enabling=null;
+async function enable() {
+  if (output && ctx.state==='running')return true;
+  if(enabling)return enabling;
+  enabling=(async()=>{
+    try{
+      if(!ctx){
+        const AC=window.AudioContext||window.webkitAudioContext;
+        if(!AC)throw Error('This browser does not support Web Audio.');
+        try{ctx=new AC({sampleRate:44100,latencyHint:'interactive'});}catch{ctx=new AC();}
+      }
+      await ctx.resume();
+      if(!output){
+        output=ctx.createScriptProcessor(512,0,2);
+        output.onaudioprocess=render;
+        output.connect(ctx.destination);
+        loadSound();
+      }
+      text('audioStatus','Audio on');$('audioStatus').classList.remove('error');$('start').hidden=true;return true;
+    }catch(e){text('audioStatus','Audio unavailable: '+e.message);$('audioStatus').classList.add('error');return false;}
+  })();
+  try{return await enabling;}finally{enabling=null;}
+}
+function render(e){
+  const d=audioDsp,l=e.outputBuffer.getChannelData(0),r=e.outputBuffer.getChannelData(1);
+  if(!d){l.fill(0);r.fill(0);return;}
+  const step=d.w.preview_rate()/ctx.sampleRate,g=Number($('volume').value)/100;
+  let peak=0;
+  for(let i=0;i<l.length;i++){
+    d.frac+=step;
+    while(d.frac>=1){
+      if(d.pos>=d.frames){d.w.preview_render();d.pos=0;}
+      d.left=d.nextL;d.right=d.nextR;
+      d.nextL=d.buf[d.pos*2];d.nextR=d.buf[d.pos*2+1];d.pos++;d.frac--;
+    }
+    l[i]=(d.left+(d.nextL-d.left)*d.frac)*g;r[i]=(d.right+(d.nextR-d.right)*d.frac)*g;
+    peak=Math.max(peak,Math.abs(l[i]),Math.abs(r[i]));
+  }
+  signalPeak=Math.max(signalPeak,peak);
+}
+async function press(id,i) {
+  if(held.has(id))return;
+  const v={i,n:selected.bank===7?GM[i]:60+octave*12+i,s:selected,playing:false};
+  held.set(id,v);pressedEls[i]?.classList.add('active');
+  if(!await enable()||held.get(id)!==v||v.s!==selected)return;
+  if(selected.drum)audioDsp.w.audition_hit(i);
+  else if(![...held.values()].some(x=>x!==v&&x.n===v.n&&x.playing))audioDsp.w.preview_note(0,v.n,1);
+  v.playing=true;
+}
+function release(id) {
+  const v=held.get(id);if(!v)return;
+  held.delete(id);
+  if(![...held.values()].some(x=>x.i===v.i))pressedEls[v.i]?.classList.remove('active');
+  if(v.playing&&v.s===selected&&!v.s.drum&&![...held.values()].some(x=>x.n===v.n&&x.playing))audioDsp?.w.preview_note(0,v.n,0);
+}
+function stopAll(){
+  timer.forEach(clearTimeout);timer=[];[...held.keys()].forEach(release);
+  audioDsp?.w.preview_panic();text('demo','Play demo');
+}
+$('demo').onclick=async()=>{
+  if(timer.length){stopAll();return;}
+  const s=selected;if(!await enable()||selected!==s)return;
+  text('demo','Stop demo');
+  const schedule=(id,i,t,len)=>{
+    timer.push(setTimeout(()=>press(id,i),t),setTimeout(()=>release(id),t+len));
+  };
+  if(s.drum){for(let t=0;t<16;t++){if(t%4===0||t===10)schedule('dk'+t,0,t*118,60);if(t%8===4)schedule('ds'+t,2,t*118,60);if(t%2===0)schedule('dh'+t,4,t*118,60);if(t===14)schedule('doo',5,t*118,60);}}
+  else if(s.bank===7){[0,2,4,5,7,10,12,14].forEach((i,j)=>schedule('GM'+j,i,j*185,150));}
+  else{[0,4,7,12].forEach((i,j)=>schedule('dm'+j,i,j*270,220));[0,4,7].forEach((i,j)=>schedule('ch'+j,i,1120,720));}
+  timer.push(setTimeout(()=>{timer=[];text('demo','Play demo');},1970));
+};
+$('clear').onclick=()=>rate(0);
+$('start').onclick=enable;$('prev').onclick=()=>nav(-1);$('next').onclick=()=>nav(1);
+for(const id of ['search','filter','sort'])$(id).addEventListener(id==='search'?'input':'change',()=>{
+  const list=filtered();if(list.length&&!list.includes(selected))choose(list[0]);else listing();
+});
+for(const id of ['threshold','unrated'])$(id).onchange=()=>{budget();save();};
+document.addEventListener('keydown',e=>{
+  if(e.repeat||e.isComposing||e.ctrlKey||e.metaKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+  if(e.altKey){if(/^Digit[1-5]$/.test(e.code)){e.preventDefault();rate(Number(e.code.at(-1)));}return;}
+  if(e.code==='ArrowLeft'||e.code==='ArrowRight'){e.preventDefault();nav(e.code==='ArrowLeft'?-1:1);return;}
+  const i=(percussion(selected)?DC:KEYCODES).indexOf(e.code);
+  if(i>=0){e.preventDefault();press('k'+e.code,i);}
+  else if(!percussion(selected)&&(e.code==='KeyZ'||e.code==='KeyX')){e.preventDefault();shiftOct(e.code==='KeyZ'?-1:1);}
+});
+document.addEventListener('keyup',e=>release('k'+e.code));window.addEventListener('blur',stopAll);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAll();});
+function ratingJSON(){
+  const p=plan(),data={schema:'sloop-sound-lab/v1', ratings, threshold:Number($('threshold').value),keepUnrated:$('unrated').checked,projection:{bytesSaved:p.savings,bytesFree:p.free,removableBanks:p.banks.filter(x=>!x.keep.length).map(x=>x.id)},ratedSounds:sounds.filter(s=>ratings[s.id]).map(s=>({id:s.id,name:s.name,engine:s.engine,drum:s.drum,bank:BANKS[s.bank]?.id??null,stars:ratings[s.id]}))};
+  return JSON.stringify(data,null,2);
+}
+function importJSON(input) {
+  const data=JSON.parse(input);
+  if(data.schema!=='sloop-sound-lab/v1'||!data.ratings||typeof data.ratings!=='object'||Array.isArray(data.ratings))throw Error('Paste the JSON from Copy ratings in SLOOP Sound Lab.');
+  const incoming=normalize(data.ratings);
+  ratings={...ratings,...incoming};
+  if([2,3,4,5].includes(data.threshold))$('threshold').value=String(data.threshold);
+  if(typeof data.keepUnrated==='boolean')$('unrated').checked=data.keepUnrated;
+  starUI();listing();budget();save();
+  text('storage','Imported '+Object.keys(incoming).length+' ratings. Sounds not in the import kept their ratings.');
+}
+function transferBox(paste){
+  $('transfer').hidden=false;$('transferText').readOnly=!paste;$('transferText').value=paste?'':ratingJSON();
+  $('applyPaste').hidden=!paste;
+  text('transferLabel',paste?'Paste ratings JSON from your other device:':'Select and copy this ratings JSON:');
+  $('transferText').focus();if(!paste)$('transferText').select();
+}
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(ratingJSON());text('storage','Ratings copied. Paste them into a message or another device.');}
+  catch{transferBox(false);}
+};
+$('paste').onclick=()=>transferBox(true);
+$('closeTransfer').onclick=()=>{$('transfer').hidden=true;$('transferText').value='';};
+$('applyPaste').onclick=()=>{
+  try{importJSON($('transferText').value);$('closeTransfer').click();}
+  catch(e){text('storage',e.message);text('transferLabel','Could not import. Paste the complete ratings JSON and try again:');}
+};
+$('export').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([ratingJSON()],{type:'application/json'}));
+  const a=el('a');a.href=url;a.download='SLOOP-Sound-Ratings.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+};
+$('import').onclick=()=>$('ratingFile').click();
+$('ratingFile').onchange=async()=>{
+ const file=$('ratingFile').files[0];if(!file)return;
+ try{importJSON(await file.text());}catch(e){text('storage',e.message);}
+ $('ratingFile').value='';
+};
+choose(byID.get(last.id)||sounds.find(s=>s.name==='GRAND PNO'));
+if(!filtered().includes(selected))$('filter').value='all';
+listing(); budget();
+</script>
+</body></html>
