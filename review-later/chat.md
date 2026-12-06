@@ -44,27 +44,7 @@ Be flexible if the conversation reveals another useful category or task.
 
 # Anki Speed Streak — Review Later
 
-Updated: 2026-12-02 23:29 Central Standard Time
-Cards: 1
+Updated: 2026-12-05 23:11 Central Standard Time
+Cards: 0
 
-## Card 1
-
-Deck: .NEW::Visual
-Flagged: 2026-08-05T13:15:55-05:00
-Last seen: 2026-12-02T00:28:23-06:00
-Card ID: 1785197977696
-Note ID: 1785197977695
-
-Question:
-00:12
-
-What structure is this?
-
-[...]
-
-Answer:
-00:12
-
-What structure is this?
-
-Distal tendon of the biceps femoris
+No currently blue cards were seen in this period.
