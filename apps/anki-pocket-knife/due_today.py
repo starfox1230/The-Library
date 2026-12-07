@@ -21,6 +21,7 @@ from aqt.qt import (
     QPushButton,
     QSpinBox,
     QVBoxLayout,
+    QWidget,
     Qt,
 )
 from aqt.utils import showInfo, showWarning
@@ -60,6 +61,7 @@ NEW_CARD_DECK_NAMES = {
 }
 FILTERED_DECK_ORDER_NEWEST_ADDED_FIRST = 7
 OPEN_MESSAGE = "anki_pocket_knife_open_due_today"
+OPEN_NEW_CARDS_MESSAGE = "anki_pocket_knife_open_new_cards"
 SOURCE_DECKS_SETTING = "due_today_source_deck_ids"
 INCLUDE_ADDED_CARDS_SETTING = "due_day_include_added_cards"
 ADDED_CARDS_LIMIT_SETTING = "due_day_added_cards_limit"
@@ -587,41 +589,38 @@ def _is_deck_browser_context(context: Any) -> bool:
     return context is getattr(mw, "deckBrowser", None) or getattr(context.__class__, "__name__", "") == "DeckBrowser"
 
 
-def _button_html() -> str:
-    return build_shared_deck_action_item(
-        key="anki-pocket-knife:due-today",
-        order=0,
-        message=OPEN_MESSAGE,
-        label="Create Due-Day Decks",
-    )
-
-
 def _on_deck_browser_will_render_content(deck_browser: Any, content: Any) -> None:
     del deck_browser
-    button = _button_html()
-    if isinstance(getattr(content, "tree", None), str):
-        content.tree = inject_shared_deck_action_html(content.tree, button)
-    elif isinstance(getattr(content, "stats", None), str):
-        content.stats = inject_shared_deck_action_html(content.stats, button)
+    for field in ("tree", "stats"):
+        html = getattr(content, field, None)
+        if not isinstance(html, str):
+            continue
+        for key, order, message, label in (
+            ("anki-pocket-knife:due-today", 0, OPEN_MESSAGE, "Create Due-Day Decks"),
+            ("anki-pocket-knife:new-cards", 1, OPEN_NEW_CARDS_MESSAGE, "Create New-Card Decks"),
+        ):
+            button = build_shared_deck_action_item(key=key, order=order, message=message, label=label)
+            html = inject_shared_deck_action_html(html, button)
+        setattr(content, field, html)
+        break
 
 
 def _on_js_message(handled: tuple[bool, Any], message: str, context: Any) -> tuple[bool, Any]:
-    if handled[0] or message != OPEN_MESSAGE or not _is_deck_browser_context(context):
+    if handled[0] or message not in (OPEN_MESSAGE, OPEN_NEW_CARDS_MESSAGE) or not _is_deck_browser_context(context):
         return handled
-    open_due_today_dialog()
+    open_due_today_dialog(new_only=message == OPEN_NEW_CARDS_MESSAGE)
     return (True, None)
 
 
 class DueTodayDialog(QDialog):
-    def __init__(self) -> None:
+    def __init__(self, *, new_only: bool = False) -> None:
         super().__init__(mw)
-        self.setWindowTitle("Create Due-Day Decks")
         self.resize(760, 650)
         self.deck_names = _normal_decks()
         self.today_date = _today_calendar_date()
-        self._build_ui()
+        self._build_ui(new_only)
 
-    def _build_ui(self) -> None:
+    def _build_ui(self, new_only: bool) -> None:
         layout = QVBoxLayout(self)
         intro = QLabel(
             "Choose due cards or unstarted new cards from your source decks. "
@@ -634,12 +633,15 @@ class DueTodayDialog(QDialog):
         self.card_mode = QComboBox()
         self.card_mode.addItem("Due-date range", False)
         self.card_mode.addItem("New cards only", True)
+        self.card_mode.setCurrentIndex(self.card_mode.findData(new_only))
         mode_label.setBuddy(self.card_mode)
         mode_row.addWidget(mode_label)
         mode_row.addWidget(self.card_mode)
         mode_row.addStretch(1)
         layout.addLayout(mode_row)
-        date_row = QHBoxLayout()
+        self.due_dates_widget = QWidget()
+        date_row = QHBoxLayout(self.due_dates_widget)
+        date_row.setContentsMargins(0, 0, 0, 0)
         date_row.addWidget(QLabel("Due dates"))
         self.date_preset_buttons: dict[str, QPushButton] = {}
         for preset, label, days, end_days_ago in (
@@ -676,13 +678,14 @@ class DueTodayDialog(QDialog):
             self._select_preset(saved_preset, *(dict(
                 today=(1, 0), yesterday=(1, 1), last_3_days=(3, 0), last_7_days=(7, 0)
             )[saved_preset]))
-        layout.addLayout(date_row)
+        layout.addWidget(self.due_dates_widget)
         created_row = QHBoxLayout()
-        created_label = QLabel("Card added")
+        created_label = QLabel("Card created")
         created_row.addWidget(created_label)
         self.created_mode = QComboBox()
         self.created_mode.addItem("Anytime", False)
         self.created_mode.addItem("Date range", True)
+        self.created_mode.setCurrentIndex(self.created_mode.findData(new_only))
         self.created_mode.setToolTip(
             "New cards only uses calendar dates. Due-date range uses Anki's day rollover."
         )
@@ -692,19 +695,19 @@ class DueTodayDialog(QDialog):
         self.created_end_picker = QDateEdit(today_qdate)
         for label, picker in (("From", self.created_start_picker), ("To", self.created_end_picker)):
             created_row.addWidget(QLabel(label))
-            picker.setAccessibleName(f"Card added {label.lower()}")
+            picker.setAccessibleName(f"Card created {label.lower()}")
             picker.setDisplayFormat("yyyy-MM-dd")
             picker.setCalendarPopup(True)
-            picker.setEnabled(False)
+            picker.setEnabled(new_only)
             created_row.addWidget(picker)
         created_row.addStretch(1)
         layout.addLayout(created_row)
         self.summary = QLabel()
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
-        self.include_added_checkbox = QCheckBox("Include added cards")
+        self.include_added_checkbox = QCheckBox("Include new cards created during due dates")
         self.include_added_checkbox.setToolTip(
-            "Also include still-new cards created during the due-date range. The Card added filter applies to these too."
+            "Also include still-new cards created during the due-date range. The card creation filter applies to these too."
         )
         self.include_added_checkbox.setChecked(_include_added_cards_enabled())
         added_row = QHBoxLayout()
@@ -720,7 +723,6 @@ class DueTodayDialog(QDialog):
         added_row.addWidget(self.added_cards_unlimited)
         added_row.addStretch(1)
         layout.addLayout(added_row)
-        self._update_added_controls()
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search decks...")
         layout.addWidget(self.search)
@@ -769,8 +771,9 @@ class DueTodayDialog(QDialog):
         self.previous_button.clicked.connect(self._previous_day)
         self.next_button.clicked.connect(self._next_day)
         close_button.clicked.connect(self.close)
-        self._refresh_summary()
-        self._focus_selected_preset()
+        self._card_mode_changed()
+        if not new_only:
+            self._focus_selected_preset()
 
     def _selected_ids(self) -> list[int]:
         return [int(item.data(Qt.ItemDataRole.UserRole)) for item in self.deck_list.selectedItems()]
@@ -797,13 +800,14 @@ class DueTodayDialog(QDialog):
         self.created_end_picker.setEnabled(enabled)
         self._refresh_summary()
 
-    def _card_mode_changed(self, _index: int) -> None:
+    def _card_mode_changed(self, _index: int | None = None) -> None:
+        new_only = self._new_only()
         due_controls = (
-            self.start_picker, self.end_picker, self.previous_button, self.next_button,
-            self.include_added_checkbox, *self.date_preset_buttons.values(),
+            self.due_dates_widget, self.previous_button, self.next_button, self.include_added_checkbox,
         )
         for widget in due_controls:
-            widget.setEnabled(not self._new_only())
+            widget.setVisible(not new_only)
+        self.setWindowTitle("Create New-Card Decks" if new_only else "Create Due-Day Decks")
         self._update_added_controls()
         self._refresh_summary()
 
@@ -1004,11 +1008,11 @@ class DueTodayDialog(QDialog):
         self.close()
 
 
-def open_due_today_dialog() -> None:
+def open_due_today_dialog(*, new_only: bool = False) -> None:
     global _dialog
     if _dialog is not None:
         _dialog.close()
-    _dialog = DueTodayDialog()
+    _dialog = DueTodayDialog(new_only=new_only)
     _dialog.show()
     _dialog.raise_()
     _dialog.activateWindow()

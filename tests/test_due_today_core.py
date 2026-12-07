@@ -158,7 +158,7 @@ def test_creation_range_filters_review_learning_and_new_cards_before_applying_ca
             "aqt": {"gui_hooks": SimpleNamespace(), "mw": SimpleNamespace(col=collection)},
             "aqt.qt": dict.fromkeys(
                 "QAbstractItemView QCheckBox QComboBox QDialog QDate QDateEdit QHBoxLayout "
-                "QLabel QLineEdit QListWidget QListWidgetItem QPushButton QSpinBox QVBoxLayout Qt".split(),
+                "QLabel QLineEdit QListWidget QListWidgetItem QPushButton QSpinBox QVBoxLayout QWidget Qt".split(),
                 object,
             ),
             "aqt.utils": dict.fromkeys(("showInfo", "showWarning")),
