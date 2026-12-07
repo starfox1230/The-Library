@@ -141,6 +141,10 @@ def test_creation_range_filters_review_learning_and_new_cards_before_applying_ca
                 (first + 5, 1, 0, 1, 0, 0, 0),  # Older qualifying new card.
                 (after_last - 1, 1, 0, 1, 0, 0, 0),  # Newest qualifying new card.
                 (after_last, 1, 0, 1, 0, 0, 0),  # New card outside the creation range.
+                (first + 6, 9, 1, 0, 1, 4, 0),  # Still new in a preview filtered deck.
+                (first + 7, 1, 0, 1, 0, -2, 0),  # Buried new card.
+                (first + 8, 1, 0, 1, 0, -1, 0),  # Suspended new card.
+                (first + 9, 2, 0, 1, 0, 0, 0),  # Still new, another home deck.
             ],
         )
         collection = SimpleNamespace(
@@ -186,6 +190,19 @@ def test_creation_range_filters_review_learning_and_new_cards_before_applying_ca
             [1], due_start, today, include_added_cards=True, added_cards_limit=1, created_range=created_day,
         )) == {first, first + 1, after_last - 1}
         assert results([1], today, today, include_added_cards=False, created_range=(today, today)) == []
+        # Yesterday's new cards are eligible even when only today's due date is selected.
+        assert results(
+            [1], today, today, include_added_cards=False, created_range=created_day, new_only=True,
+        ) == [first + 6, first + 5]
+        assert results(
+            [1], due_start, due_start, created_range=(today, today), new_only=True,
+        ) == [after_last, after_last - 1]
+        assert results([1], today, today, new_only=True) == [
+            after_last, after_last - 1, first + 6, first + 5,
+        ]
+        assert results([1], today, today, new_only=True, added_cards_limit=2) == [
+            after_last, after_last - 1,
+        ]
 
 
 def test_due_day_date_pickers_allow_future_dates():

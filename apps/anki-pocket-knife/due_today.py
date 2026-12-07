@@ -53,6 +53,12 @@ from .settings import get_setting, set_setting
 AUDIO_DECK_NAME = "..Due Today Audio"
 VISUAL_DECK_NAME = "..Due Today Visual"
 COMBINED_DECK_NAME = "..Due Today Combined"
+NEW_CARD_DECK_NAMES = {
+    "audio": "..New Cards Audio",
+    "visual": "..New Cards Visual",
+    "combined": "..New Cards Combined",
+}
+FILTERED_DECK_ORDER_NEWEST_ADDED_FIRST = 7
 OPEN_MESSAGE = "anki_pocket_knife_open_due_today"
 SOURCE_DECKS_SETTING = "due_today_source_deck_ids"
 INCLUDE_ADDED_CARDS_SETTING = "due_day_include_added_cards"
@@ -135,7 +141,11 @@ def _deck_id_for_name(name: str) -> int | None:
         return None
 
 
-def _stored_target_deck_id(kind: str) -> int | None:
+def _stored_target_deck_id(kind: str, *, new_only: bool = False) -> int | None:
+    if new_only:
+        deck_id = _deck_id_for_name(NEW_CARD_DECK_NAMES[kind])
+        deck = mw.col.decks.get(deck_id) if deck_id is not None else None
+        return deck_id if deck and deck.get("dyn") else None
     settings = {
         "audio": AUDIO_DECK_ID_SETTING,
         "visual": VISUAL_DECK_ID_SETTING,
@@ -256,7 +266,7 @@ def _clear_target_setting(kind: str) -> None:
     set_setting(setting, 0)
 
 
-def _empty_target_decks(kind: str) -> dict[int, int]:
+def _empty_target_decks(kind: str, *, new_only: bool = False) -> dict[int, int]:
     if kind == "combined":
         kinds = ["audio", "visual", "combined"]
         delete_kinds = ["audio", "visual"]
@@ -269,7 +279,7 @@ def _empty_target_decks(kind: str) -> dict[int, int]:
     target_by_kind = {
         target_kind: deck_id
         for target_kind in kinds
-        if (deck_id := _stored_target_deck_id(target_kind))
+        if (deck_id := _stored_target_deck_id(target_kind, new_only=new_only))
     }
     target_ids = list(target_by_kind.values())
     if not target_ids:
@@ -289,7 +299,8 @@ def _empty_target_decks(kind: str) -> dict[int, int]:
         if deck_id is None:
             continue
         _delete_empty_deck(deck_id)
-        _clear_target_setting(target_kind)
+        if not new_only:
+            _clear_target_setting(target_kind)
     return prior_assignments
 
 
@@ -335,16 +346,52 @@ def qualifying_card_ids_for_range(
     include_added_cards: bool | None = None,
     added_cards_limit: int | None = None,
     created_range: tuple[date, date] | None = None,
+    new_only: bool = False,
 ) -> list[int]:
     if not source_deck_ids:
         return []
+    if added_cards_limit is None and not bool(get_setting(ADDED_CARDS_UNLIMITED_SETTING)):
+        added_cards_limit = max(0, int(get_setting(ADDED_CARDS_LIMIT_SETTING) or 0))
+    placeholders = ", ".join("?" for _ in source_deck_ids)
+    created_clause = ""
+    created_bounds: tuple[int, ...] = ()
+    if created_range is not None:
+        created_start, created_end = sorted(created_range)
+        if new_only:
+            created_start_timestamp = int(datetime.combine(created_start, datetime.min.time()).timestamp())
+            next_date = created_end + timedelta(days=1)
+            created_end_timestamp = int(datetime.combine(next_date, datetime.min.time()).timestamp())
+        else:
+            today_date = _today_calendar_date()
+            cutoff = _day_cutoff()
+            first_day = days_ago_for_date(created_start, today_date)
+            last_day = days_ago_for_date(created_end, today_date)
+            created_start_timestamp, _ = rollover_boundaries(cutoff, first_day)
+            _, created_end_timestamp = rollover_boundaries(cutoff, last_day)
+        created_bounds = added_card_id_bounds(created_start_timestamp, created_end_timestamp)
+        created_clause = "AND c.id >= ? AND c.id < ?"
+    if new_only:
+        limit = -1 if added_cards_limit is None else max(0, int(added_cards_limit))
+        rows = mw.col.db.all(
+            f"""
+            SELECT c.id
+            FROM cards AS c
+            WHERE COALESCE(NULLIF(c.odid, 0), c.did) IN ({placeholders})
+              AND c.type = 0 AND c.queue >= 0
+              {created_clause}
+            ORDER BY c.id DESC
+            LIMIT ?
+            """,
+            *source_deck_ids,
+            *created_bounds,
+            limit,
+        )
+        return [int(row[0]) for row in rows]
+
     if start_date > end_date:
         start_date, end_date = end_date, start_date
     if include_added_cards is None:
         include_added_cards = _include_added_cards_enabled()
-    if added_cards_limit is None and not bool(get_setting(ADDED_CARDS_UNLIMITED_SETTING)):
-        added_cards_limit = max(0, int(get_setting(ADDED_CARDS_LIMIT_SETTING) or 0))
-    placeholders = ", ".join("?" for _ in source_deck_ids)
     today = _scheduler_today()
     today_date = _today_calendar_date()
     cutoff = _day_cutoff()
@@ -359,16 +406,6 @@ def qualifying_card_ids_for_range(
     if end_days_ago == 0:
         timestamp_end = min(int(time.time()) + 1, timestamp_end)
     added_start, added_end = added_card_id_bounds(timestamp_start, timestamp_end)
-    created_clause = ""
-    created_bounds: tuple[int, ...] = ()
-    if created_range is not None:
-        created_start, created_end = sorted(created_range)
-        first_day = days_ago_for_date(created_start, today_date)
-        last_day = days_ago_for_date(created_end, today_date)
-        created_start_timestamp, _ = rollover_boundaries(cutoff, first_day)
-        _, created_end_timestamp = rollover_boundaries(cutoff, last_day)
-        created_bounds = added_card_id_bounds(created_start_timestamp, created_end_timestamp)
-        created_clause = "AND c.id >= ? AND c.id < ?"
     rows = mw.col.db.all(
         f"""
         SELECT c.id, c.type, c.queue
@@ -423,56 +460,49 @@ def _classify(card_ids: list[int]) -> tuple[list[int], list[int]]:
     return audio, visual
 
 
-def _external_filtered_assignments(card_ids: list[int]) -> dict[int, int]:
+def _external_filtered_assignments(card_ids: list[int], *, new_only: bool = False) -> dict[int, int]:
     if not card_ids:
         return {}
     target_ids = {
         deck_id
-        for deck_id in (
-            _stored_target_deck_id("audio"),
-            _stored_target_deck_id("visual"),
-            _stored_target_deck_id("combined"),
-        )
-        if deck_id
+        for kind in ("audio", "visual", "combined")
+        if (deck_id := _stored_target_deck_id(kind, new_only=new_only))
     }
-    placeholders = ", ".join("?" for _ in card_ids)
-    rows = mw.col.db.all(
-        f"SELECT id, did FROM cards WHERE id IN ({placeholders}) AND odid != 0",
-        *card_ids,
-    )
+    selected_ids = set(card_ids)
+    rows = mw.col.db.all("SELECT id, did FROM cards WHERE odid != 0")
     return {
         int(card_id): int(deck_id)
         for card_id, deck_id in rows
-        if int(deck_id) not in target_ids
+        if int(card_id) in selected_ids and int(deck_id) not in target_ids
     }
 
 
-def _build_one(kind: str, name: str, card_ids: list[int], assignments: dict[int, int]) -> int:
-    deck_id = _stored_target_deck_id(kind)
-    if deck_id is None:
-        deck_id = create_or_update_filtered_deck(
-            name,
-            search=card_id_search(card_ids),
-            limit=max(1, len(card_ids)),
-            resched=True,
-            order=FILTERED_DECK_ORDER_RANDOM,
-        )
+def _build_one(
+    kind: str, name: str, card_ids: list[int], assignments: dict[int, int], *, new_only: bool = False
+) -> int:
+    if new_only:
+        # A single ID list avoids one search expression per card in large decks.
+        id_list = ",".join(map(str, card_ids)) or "0"
+        search = f"cid:{id_list} is:new"
+        order = FILTERED_DECK_ORDER_NEWEST_ADDED_FIRST
     else:
-        _rename_target_deck(kind, deck_id, name)
-        deck_id = create_or_update_filtered_deck(
-            name,
-            search=card_id_search(card_ids),
-            limit=max(1, len(card_ids)),
-            resched=True,
-            order=FILTERED_DECK_ORDER_RANDOM,
-        )
-    setting = {
-        "audio": AUDIO_DECK_ID_SETTING,
-        "visual": VISUAL_DECK_ID_SETTING,
-        "combined": COMBINED_DECK_ID_SETTING,
-    }[kind]
-    set_setting(setting, int(deck_id))
-    relevant = {card_id: source_id for card_id, source_id in assignments.items() if card_id in set(card_ids)}
+        deck_id = _stored_target_deck_id(kind)
+        if deck_id is not None:
+            _rename_target_deck(kind, deck_id, name)
+        search = card_id_search(card_ids)
+        order = FILTERED_DECK_ORDER_RANDOM
+    deck_id = create_or_update_filtered_deck(
+        name, search=search, limit=max(1, len(card_ids)), resched=True, order=order
+    )
+    if not new_only:
+        setting = {
+            "audio": AUDIO_DECK_ID_SETTING,
+            "visual": VISUAL_DECK_ID_SETTING,
+            "combined": COMBINED_DECK_ID_SETTING,
+        }[kind]
+        set_setting(setting, int(deck_id))
+    selected_ids = set(card_ids)
+    relevant = {card_id: source_id for card_id, source_id in assignments.items() if card_id in selected_ids}
     if relevant:
         grouped: dict[int, list[int]] = {}
         for card_id, source_id in relevant.items():
@@ -499,17 +529,18 @@ def build_due_day_range(
     include_added_cards: bool | None = None,
     added_cards_limit: int | None = None,
     created_range: tuple[date, date] | None = None,
+    new_only: bool = False,
 ) -> DueTodayResult:
     if start_date > end_date:
         start_date, end_date = end_date, start_date
     if include_added_cards is None:
         include_added_cards = _include_added_cards_enabled()
     deck_names = _normal_decks()
-    names = _target_names_for_range(start_date, end_date)
+    names = NEW_CARD_DECK_NAMES if new_only else _target_names_for_range(start_date, end_date)
     normalized = normalize_deck_selection(source_ids, deck_names)
     set_setting(SOURCE_DECKS_SETTING, normalized)
     expanded = expand_deck_selection(normalized, deck_names)
-    prior_assignments = _empty_target_decks(kind)
+    prior_assignments = _empty_target_decks(kind, new_only=new_only)
     card_ids = qualifying_card_ids_for_range(
         expanded,
         start_date,
@@ -517,6 +548,7 @@ def build_due_day_range(
         include_added_cards=include_added_cards,
         added_cards_limit=added_cards_limit,
         created_range=created_range,
+        new_only=new_only,
     )
     audio_ids, visual_ids = _classify(card_ids)
     selected_ids = (
@@ -526,22 +558,23 @@ def build_due_day_range(
         if kind == "visual"
         else audio_ids + visual_ids
     )
-    assignments = _external_filtered_assignments(selected_ids)
+    assignments = _external_filtered_assignments(selected_ids, new_only=new_only)
+    selected_id_set = set(selected_ids)
     assignments.update(
         {
             card_id: source_id
             for card_id, source_id in prior_assignments.items()
-            if card_id in set(selected_ids)
+            if card_id in selected_id_set
         }
     )
     if assignments:
         _remove_from_filtered(sorted(assignments))
     if kind in ("audio", "both"):
-        _build_one("audio", names["audio"], audio_ids, assignments)
+        _build_one("audio", names["audio"], audio_ids, assignments, new_only=new_only)
     if kind in ("visual", "both"):
-        _build_one("visual", names["visual"], visual_ids, assignments)
+        _build_one("visual", names["visual"], visual_ids, assignments, new_only=new_only)
     if kind == "combined":
-        _build_one("combined", names["combined"], audio_ids + visual_ids, assignments)
+        _build_one("combined", names["combined"], audio_ids + visual_ids, assignments, new_only=new_only)
     return DueTodayResult(audio_ids, visual_ids, len(assignments))
 
 
@@ -591,11 +624,21 @@ class DueTodayDialog(QDialog):
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         intro = QLabel(
-            "Choose due dates and source decks. Optionally limit the results by when each card was added. "
+            "Choose due cards or unstarted new cards from your source decks. "
             "Suspended and buried cards are excluded. Parent decks include their subdecks."
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
+        mode_row = QHBoxLayout()
+        mode_label = QLabel("Cards")
+        self.card_mode = QComboBox()
+        self.card_mode.addItem("Due-date range", False)
+        self.card_mode.addItem("New cards only", True)
+        mode_label.setBuddy(self.card_mode)
+        mode_row.addWidget(mode_label)
+        mode_row.addWidget(self.card_mode)
+        mode_row.addStretch(1)
+        layout.addLayout(mode_row)
         date_row = QHBoxLayout()
         date_row.addWidget(QLabel("Due dates"))
         self.date_preset_buttons: dict[str, QPushButton] = {}
@@ -640,7 +683,9 @@ class DueTodayDialog(QDialog):
         self.created_mode = QComboBox()
         self.created_mode.addItem("Anytime", False)
         self.created_mode.addItem("Date range", True)
-        self.created_mode.setToolTip("Filter all results by card creation date using Anki's day rollover.")
+        self.created_mode.setToolTip(
+            "New cards only uses calendar dates. Due-date range uses Anki's day rollover."
+        )
         created_label.setBuddy(self.created_mode)
         created_row.addWidget(self.created_mode)
         self.created_start_picker = QDateEdit(today_qdate.addDays(-6))
@@ -709,6 +754,7 @@ class DueTodayDialog(QDialog):
         self.end_picker.dateChanged.connect(self._refresh_summary)
         self.start_picker.dateChanged.connect(lambda *_args: self._save_relative_range())
         self.end_picker.dateChanged.connect(lambda *_args: self._save_relative_range())
+        self.card_mode.currentIndexChanged.connect(self._card_mode_changed)
         self.created_mode.currentIndexChanged.connect(self._created_mode_changed)
         self.created_start_picker.dateChanged.connect(self._refresh_summary)
         self.created_end_picker.dateChanged.connect(self._refresh_summary)
@@ -750,6 +796,19 @@ class DueTodayDialog(QDialog):
         self.created_start_picker.setEnabled(enabled)
         self.created_end_picker.setEnabled(enabled)
         self._refresh_summary()
+
+    def _card_mode_changed(self, _index: int) -> None:
+        due_controls = (
+            self.start_picker, self.end_picker, self.previous_button, self.next_button,
+            self.include_added_checkbox, *self.date_preset_buttons.values(),
+        )
+        for widget in due_controls:
+            widget.setEnabled(not self._new_only())
+        self._update_added_controls()
+        self._refresh_summary()
+
+    def _new_only(self) -> bool:
+        return bool(self.card_mode.currentData())
 
     def _selected_created_range(self) -> tuple[date, date] | None:
         if not self.created_mode.currentData():
@@ -843,7 +902,7 @@ class DueTodayDialog(QDialog):
         self._refresh_summary()
 
     def _update_added_controls(self) -> None:
-        enabled = self.include_added_checkbox.isChecked()
+        enabled = self._new_only() or self.include_added_checkbox.isChecked()
         self.added_cards_unlimited.setEnabled(enabled)
         self.added_cards_limit.setEnabled(enabled and not self.added_cards_unlimited.isChecked())
 
@@ -863,8 +922,8 @@ class DueTodayDialog(QDialog):
         normalized = normalize_deck_selection(self._selected_ids(), self.deck_names)
         expanded = expand_deck_selection(normalized, self.deck_names)
         start_date, end_date = self._selected_range()
-        start_days_ago = days_ago_for_date(start_date, self.today_date)
-        end_days_ago = days_ago_for_date(end_date, self.today_date)
+        new_only = self._new_only()
+        created_range = self._selected_created_range()
         try:
             card_ids = qualifying_card_ids_for_range(
                 expanded,
@@ -872,40 +931,56 @@ class DueTodayDialog(QDialog):
                 end_date,
                 include_added_cards=self.include_added_checkbox.isChecked(),
                 added_cards_limit=self._selected_added_limit(),
-                created_range=self._selected_created_range(),
+                created_range=created_range,
+                new_only=new_only,
             )
-            audio_ids, visual_ids = _classify(card_ids)
-            label = deck_date_range_label(start_date, end_date, self.today_date)
-            if start_date == end_date:
-                if start_days_ago < 0:
-                    age_label = f"in {-start_days_ago} day(s)"
-                else:
-                    age_label = f"{start_days_ago} day(s) ago"
+            if new_only:
+                dates = "created anytime"
+                if created_range is not None:
+                    first, last = sorted(created_range)
+                    dates = f"created {first.isoformat()} through {last.isoformat()}"
+                preview = f"{len(card_ids):,} unstarted new card(s) {dates}."
             else:
-                offsets = sorted((-start_days_ago, -end_days_ago))
-                if offsets[0] >= 0:
-                    age_label = f"in {offsets[0]}-{offsets[1]} day(s)"
-                elif offsets[1] <= 0:
-                    ages = sorted((start_days_ago, end_days_ago))
-                    age_label = f"{ages[0]}-{ages[1]} day(s) ago"
-                else:
-                    age_label = f"{abs(offsets[0])} day(s) ago to {offsets[1]} day(s) ahead"
-            self.summary.setText(
-                f"{label} ({age_label}): "
-                f"{len(audio_ids)} audio, {len(visual_ids)} visual; "
-                f"{len(normalized)} source selection(s); "
-                f"added cards {'excluded' if not self.include_added_checkbox.isChecked() else 'unlimited' if self.added_cards_unlimited.isChecked() else f'maximum {self.added_cards_limit.value()}'}."
-            )
+                preview = self._due_summary(start_date, end_date, card_ids, len(normalized))
+            self.summary.setText(preview)
         except Exception:
-            self.summary.setText(f"{len(normalized)} source selection(s).")
+            self.summary.setText("Could not count matching cards.")
         enabled = bool(normalized)
         for button in (self.audio_button, self.visual_button, self.both_button, self.combined_button):
             button.setEnabled(enabled)
 
+    def _due_summary(
+        self, start_date: date, end_date: date, card_ids: list[int], source_count: int
+    ) -> str:
+        start_days_ago = days_ago_for_date(start_date, self.today_date)
+        end_days_ago = days_ago_for_date(end_date, self.today_date)
+        audio_ids, visual_ids = _classify(card_ids)
+        label = deck_date_range_label(start_date, end_date, self.today_date)
+        if start_date == end_date:
+            if start_days_ago < 0:
+                age_label = f"in {-start_days_ago} day(s)"
+            else:
+                age_label = f"{start_days_ago} day(s) ago"
+        else:
+            offsets = sorted((-start_days_ago, -end_days_ago))
+            if offsets[0] >= 0:
+                age_label = f"in {offsets[0]}-{offsets[1]} day(s)"
+            elif offsets[1] <= 0:
+                ages = sorted((start_days_ago, end_days_ago))
+                age_label = f"{ages[0]}-{ages[1]} day(s) ago"
+            else:
+                age_label = f"{abs(offsets[0])} day(s) ago to {offsets[1]} day(s) ahead"
+        return (
+            f"{label} ({age_label}): "
+            f"{len(audio_ids)} audio, {len(visual_ids)} visual; "
+            f"{source_count} source selection(s); "
+            f"added cards {'excluded' if not self.include_added_checkbox.isChecked() else 'unlimited' if self.added_cards_unlimited.isChecked() else f'maximum {self.added_cards_limit.value()}'}."
+        )
+
     def _build(self, kind: str) -> None:
         start_date, end_date = self._selected_range()
         include_added = self.include_added_checkbox.isChecked()
-        set_setting(INCLUDE_ADDED_CARDS_SETTING, include_added)
+        new_only = self._new_only()
         try:
             result = build_due_day_range(
                 kind,
@@ -915,13 +990,14 @@ class DueTodayDialog(QDialog):
                 include_added_cards=include_added,
                 added_cards_limit=self._selected_added_limit(),
                 created_range=self._selected_created_range(),
+                new_only=new_only,
             )
         except Exception as exc:
-            showWarning(f"Could not build Due Today decks.\n\n{exc}")
+            showWarning(f"Could not build filtered decks.\n\n{exc}")
             return
-        label = deck_date_range_label(start_date, end_date, self.today_date)
+        label = "New cards" if new_only else f"Due {deck_date_range_label(start_date, end_date, self.today_date)}"
         showInfo(
-            f"Due {label}: "
+            f"{label}: "
             f"{len(result.audio_ids)} audio and {len(result.visual_ids)} visual card(s)."
             + (f"\nMoved {result.moved_count} card(s) from other filtered decks." if result.moved_count else "")
         )
