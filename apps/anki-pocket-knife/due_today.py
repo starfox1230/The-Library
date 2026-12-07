@@ -9,6 +9,7 @@ from aqt import gui_hooks, mw
 from aqt.qt import (
     QAbstractItemView,
     QCheckBox,
+    QComboBox,
     QDialog,
     QDate,
     QDateEdit,
@@ -18,6 +19,7 @@ from aqt.qt import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QSpinBox,
     QVBoxLayout,
     Qt,
 )
@@ -54,6 +56,8 @@ COMBINED_DECK_NAME = "..Due Today Combined"
 OPEN_MESSAGE = "anki_pocket_knife_open_due_today"
 SOURCE_DECKS_SETTING = "due_today_source_deck_ids"
 INCLUDE_ADDED_CARDS_SETTING = "due_day_include_added_cards"
+ADDED_CARDS_LIMIT_SETTING = "due_day_added_cards_limit"
+ADDED_CARDS_UNLIMITED_SETTING = "due_day_added_cards_unlimited"
 DATE_PRESET_SETTING = "due_day_date_preset"
 DATE_START_OFFSET_SETTING = "due_day_date_start_offset"
 DATE_END_OFFSET_SETTING = "due_day_date_end_offset"
@@ -311,6 +315,7 @@ def qualifying_card_ids(
     days_ago: int = 0,
     *,
     include_added_cards: bool | None = None,
+    added_cards_limit: int | None = None,
 ) -> list[int]:
     selected_date = _today_calendar_date() - timedelta(days=int(days_ago))
     return qualifying_card_ids_for_range(
@@ -318,6 +323,7 @@ def qualifying_card_ids(
         selected_date,
         selected_date,
         include_added_cards=include_added_cards,
+        added_cards_limit=added_cards_limit,
     )
 
 
@@ -327,6 +333,8 @@ def qualifying_card_ids_for_range(
     end_date: date,
     *,
     include_added_cards: bool | None = None,
+    added_cards_limit: int | None = None,
+    created_range: tuple[date, date] | None = None,
 ) -> list[int]:
     if not source_deck_ids:
         return []
@@ -334,6 +342,8 @@ def qualifying_card_ids_for_range(
         start_date, end_date = end_date, start_date
     if include_added_cards is None:
         include_added_cards = _include_added_cards_enabled()
+    if added_cards_limit is None and not bool(get_setting(ADDED_CARDS_UNLIMITED_SETTING)):
+        added_cards_limit = max(0, int(get_setting(ADDED_CARDS_LIMIT_SETTING) or 0))
     placeholders = ", ".join("?" for _ in source_deck_ids)
     today = _scheduler_today()
     today_date = _today_calendar_date()
@@ -349,9 +359,19 @@ def qualifying_card_ids_for_range(
     if end_days_ago == 0:
         timestamp_end = min(int(time.time()) + 1, timestamp_end)
     added_start, added_end = added_card_id_bounds(timestamp_start, timestamp_end)
+    created_clause = ""
+    created_bounds: tuple[int, ...] = ()
+    if created_range is not None:
+        created_start, created_end = sorted(created_range)
+        first_day = days_ago_for_date(created_start, today_date)
+        last_day = days_ago_for_date(created_end, today_date)
+        created_start_timestamp, _ = rollover_boundaries(cutoff, first_day)
+        _, created_end_timestamp = rollover_boundaries(cutoff, last_day)
+        created_bounds = added_card_id_bounds(created_start_timestamp, created_end_timestamp)
+        created_clause = "AND c.id >= ? AND c.id < ?"
     rows = mw.col.db.all(
         f"""
-        SELECT c.id
+        SELECT c.id, c.type, c.queue
         FROM cards AS c
         WHERE COALESCE(NULLIF(c.odid, 0), c.did) IN ({placeholders})
           AND (
@@ -366,6 +386,7 @@ def qualifying_card_ids_for_range(
             OR
             (? AND c.type = 0 AND c.queue = 0 AND c.id >= ? AND c.id < ?)
           )
+          {created_clause}
         ORDER BY c.due, c.id
         """,
         *source_deck_ids,
@@ -378,8 +399,19 @@ def qualifying_card_ids_for_range(
         1 if include_added_cards else 0,
         added_start,
         added_end,
+        *created_bounds,
     )
-    return [int(row[0]) for row in rows]
+    if not include_added_cards or added_cards_limit is None:
+        return [int(row[0]) for row in rows]
+    added_ids = sorted(
+        (int(row[0]) for row in rows if int(row[1]) == 0 and int(row[2]) == 0),
+        reverse=True,
+    )
+    allowed_added_ids = set(added_ids[:max(0, int(added_cards_limit))])
+    return [
+        int(row[0]) for row in rows
+        if not (int(row[1]) == 0 and int(row[2]) == 0) or int(row[0]) in allowed_added_ids
+    ]
 
 
 def _classify(card_ids: list[int]) -> tuple[list[int], list[int]]:
@@ -465,6 +497,8 @@ def build_due_day_range(
     end_date: date,
     *,
     include_added_cards: bool | None = None,
+    added_cards_limit: int | None = None,
+    created_range: tuple[date, date] | None = None,
 ) -> DueTodayResult:
     if start_date > end_date:
         start_date, end_date = end_date, start_date
@@ -481,6 +515,8 @@ def build_due_day_range(
         start_date,
         end_date,
         include_added_cards=include_added_cards,
+        added_cards_limit=added_cards_limit,
+        created_range=created_range,
     )
     audio_ids, visual_ids = _classify(card_ids)
     selected_ids = (
@@ -555,13 +591,13 @@ class DueTodayDialog(QDialog):
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         intro = QLabel(
-            "Choose scheduling dates and source decks. Cards are included only in their exact stored due-day "
-            "bucket, with still-new added cards optionally included by creation date. Suspended, buried, "
-            "and already-reviewed added cards are excluded. Parent decks include their subdecks."
+            "Choose due dates and source decks. Optionally limit the results by when each card was added. "
+            "Suspended and buried cards are excluded. Parent decks include their subdecks."
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
         date_row = QHBoxLayout()
+        date_row.addWidget(QLabel("Due dates"))
         self.date_preset_buttons: dict[str, QPushButton] = {}
         for preset, label, days, end_days_ago in (
             ("today", "Today", 1, 0),
@@ -598,14 +634,48 @@ class DueTodayDialog(QDialog):
                 today=(1, 0), yesterday=(1, 1), last_3_days=(3, 0), last_7_days=(7, 0)
             )[saved_preset]))
         layout.addLayout(date_row)
+        created_row = QHBoxLayout()
+        created_label = QLabel("Card added")
+        created_row.addWidget(created_label)
+        self.created_mode = QComboBox()
+        self.created_mode.addItem("Anytime", False)
+        self.created_mode.addItem("Date range", True)
+        self.created_mode.setToolTip("Filter all results by card creation date using Anki's day rollover.")
+        created_label.setBuddy(self.created_mode)
+        created_row.addWidget(self.created_mode)
+        self.created_start_picker = QDateEdit(today_qdate.addDays(-6))
+        self.created_end_picker = QDateEdit(today_qdate)
+        for label, picker in (("From", self.created_start_picker), ("To", self.created_end_picker)):
+            created_row.addWidget(QLabel(label))
+            picker.setAccessibleName(f"Card added {label.lower()}")
+            picker.setDisplayFormat("yyyy-MM-dd")
+            picker.setCalendarPopup(True)
+            picker.setEnabled(False)
+            created_row.addWidget(picker)
+        created_row.addStretch(1)
+        layout.addLayout(created_row)
         self.summary = QLabel()
+        self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
         self.include_added_checkbox = QCheckBox("Include added cards")
         self.include_added_checkbox.setToolTip(
-            "Include only still-new cards created during the selected date range, even if they are not due yet."
+            "Also include still-new cards created during the due-date range. The Card added filter applies to these too."
         )
         self.include_added_checkbox.setChecked(_include_added_cards_enabled())
-        layout.addWidget(self.include_added_checkbox)
+        added_row = QHBoxLayout()
+        added_row.addWidget(self.include_added_checkbox)
+        added_row.addWidget(QLabel("Maximum"))
+        self.added_cards_limit = QSpinBox()
+        self.added_cards_limit.setRange(1, 999999)
+        self.added_cards_limit.setValue(max(1, int(get_setting(ADDED_CARDS_LIMIT_SETTING) or 20)))
+        self.added_cards_limit.setToolTip("Maximum number of still-new added cards, newest first, across the selected range.")
+        added_row.addWidget(self.added_cards_limit)
+        self.added_cards_unlimited = QCheckBox("Unlimited")
+        self.added_cards_unlimited.setChecked(bool(get_setting(ADDED_CARDS_UNLIMITED_SETTING)))
+        added_row.addWidget(self.added_cards_unlimited)
+        added_row.addStretch(1)
+        layout.addLayout(added_row)
+        self._update_added_controls()
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search decks...")
         layout.addWidget(self.search)
@@ -639,7 +709,12 @@ class DueTodayDialog(QDialog):
         self.end_picker.dateChanged.connect(self._refresh_summary)
         self.start_picker.dateChanged.connect(lambda *_args: self._save_relative_range())
         self.end_picker.dateChanged.connect(lambda *_args: self._save_relative_range())
+        self.created_mode.currentIndexChanged.connect(self._created_mode_changed)
+        self.created_start_picker.dateChanged.connect(self._refresh_summary)
+        self.created_end_picker.dateChanged.connect(self._refresh_summary)
         self.include_added_checkbox.stateChanged.connect(self._include_added_cards_changed)
+        self.added_cards_limit.valueChanged.connect(self._added_limit_changed)
+        self.added_cards_unlimited.stateChanged.connect(self._added_unlimited_changed)
         self.deck_list.itemSelectionChanged.connect(self._refresh_summary)
         self.audio_button.clicked.connect(lambda: self._build("audio"))
         self.visual_button.clicked.connect(lambda: self._build("visual"))
@@ -669,6 +744,20 @@ class DueTodayDialog(QDialog):
         if start_date > end_date:
             return end_date, start_date
         return start_date, end_date
+
+    def _created_mode_changed(self, _index: int) -> None:
+        enabled = bool(self.created_mode.currentData())
+        self.created_start_picker.setEnabled(enabled)
+        self.created_end_picker.setEnabled(enabled)
+        self._refresh_summary()
+
+    def _selected_created_range(self) -> tuple[date, date] | None:
+        if not self.created_mode.currentData():
+            return None
+        return (
+            self._qdate_to_date(self.created_start_picker.date()),
+            self._qdate_to_date(self.created_end_picker.date()),
+        )
 
     def _set_days_ago(self, days_ago: int) -> None:
         selected = self.today_date - timedelta(days=max(0, int(days_ago)))
@@ -750,7 +839,25 @@ class DueTodayDialog(QDialog):
 
     def _include_added_cards_changed(self, *_args: Any) -> None:
         set_setting(INCLUDE_ADDED_CARDS_SETTING, self.include_added_checkbox.isChecked())
+        self._update_added_controls()
         self._refresh_summary()
+
+    def _update_added_controls(self) -> None:
+        enabled = self.include_added_checkbox.isChecked()
+        self.added_cards_unlimited.setEnabled(enabled)
+        self.added_cards_limit.setEnabled(enabled and not self.added_cards_unlimited.isChecked())
+
+    def _added_limit_changed(self, value: int) -> None:
+        set_setting(ADDED_CARDS_LIMIT_SETTING, value)
+        self._refresh_summary()
+
+    def _added_unlimited_changed(self, *_args: Any) -> None:
+        set_setting(ADDED_CARDS_UNLIMITED_SETTING, self.added_cards_unlimited.isChecked())
+        self._update_added_controls()
+        self._refresh_summary()
+
+    def _selected_added_limit(self) -> int | None:
+        return None if self.added_cards_unlimited.isChecked() else self.added_cards_limit.value()
 
     def _refresh_summary(self) -> None:
         normalized = normalize_deck_selection(self._selected_ids(), self.deck_names)
@@ -764,6 +871,8 @@ class DueTodayDialog(QDialog):
                 start_date,
                 end_date,
                 include_added_cards=self.include_added_checkbox.isChecked(),
+                added_cards_limit=self._selected_added_limit(),
+                created_range=self._selected_created_range(),
             )
             audio_ids, visual_ids = _classify(card_ids)
             label = deck_date_range_label(start_date, end_date, self.today_date)
@@ -785,7 +894,7 @@ class DueTodayDialog(QDialog):
                 f"{label} ({age_label}): "
                 f"{len(audio_ids)} audio, {len(visual_ids)} visual; "
                 f"{len(normalized)} source selection(s); "
-                f"added cards {'included' if self.include_added_checkbox.isChecked() else 'excluded'}."
+                f"added cards {'excluded' if not self.include_added_checkbox.isChecked() else 'unlimited' if self.added_cards_unlimited.isChecked() else f'maximum {self.added_cards_limit.value()}'}."
             )
         except Exception:
             self.summary.setText(f"{len(normalized)} source selection(s).")
@@ -804,6 +913,8 @@ class DueTodayDialog(QDialog):
                 start_date,
                 end_date,
                 include_added_cards=include_added,
+                added_cards_limit=self._selected_added_limit(),
+                created_range=self._selected_created_range(),
             )
         except Exception as exc:
             showWarning(f"Could not build Due Today decks.\n\n{exc}")

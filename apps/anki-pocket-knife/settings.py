@@ -52,6 +52,8 @@ DEFAULT_SETTINGS = {
     "king_answer_feedback_defaults_v2": False,
     "due_today_source_deck_ids": [],
     "due_day_include_added_cards": True,
+    "due_day_added_cards_limit": 20,
+    "due_day_added_cards_unlimited": True,
     "due_day_date_preset": "today",
     "due_day_date_start_offset": 0,
     "due_day_date_end_offset": 0,

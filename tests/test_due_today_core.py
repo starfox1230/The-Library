@@ -5,7 +5,9 @@ from pathlib import Path
 import sys
 from datetime import date, datetime
 import os
+import sqlite3
 import time
+from types import ModuleType, SimpleNamespace
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -117,6 +119,73 @@ def test_due_day_added_card_sql_requires_still_new_cards():
     source = DUE_TODAY_PATH.read_text(encoding="utf-8")
     assert "? AND c.type = 0 AND c.queue = 0 AND c.id >= ? AND c.id < ?" in source
     assert "? AND c.queue >= 0 AND c.id >= ? AND c.id < ?" not in source
+
+
+def test_creation_range_filters_review_learning_and_new_cards_before_applying_cap(monkeypatch):
+    today = date(2026, 12, 7)
+    scheduler_cutoff = int(datetime(2026, 12, 8, 4).timestamp())
+    first = int(datetime(2026, 12, 6, 4).timestamp() * 1000)
+    after_last = int(datetime(2026, 12, 7, 4).timestamp() * 1000)
+
+    with sqlite3.connect(":memory:") as db:
+        db.execute("CREATE TABLE cards (id INTEGER, did INTEGER, odid INTEGER, due INTEGER, odue INTEGER, queue INTEGER, type INTEGER)")
+        db.executemany(
+            "INSERT INTO cards VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (first - 1, 1, 0, 500, 0, 2, 2),  # Due but too old.
+                (first, 1, 0, 500, 0, 2, 2),  # Due at the inclusive creation boundary.
+                (first + 1, 9, 1, 0, 500, 3, 3),  # Relearning, currently in another filtered deck.
+                (first + 2, 1, 0, 503, 0, 2, 2),  # Creation matches, due date does not.
+                (first + 3, 1, 0, 500, 0, -1, 2),  # Suspended.
+                (first + 4, 2, 0, 500, 0, 2, 2),  # Different home deck.
+                (first + 5, 1, 0, 1, 0, 0, 0),  # Older qualifying new card.
+                (after_last - 1, 1, 0, 1, 0, 0, 0),  # Newest qualifying new card.
+                (after_last, 1, 0, 1, 0, 0, 0),  # New card outside the creation range.
+            ],
+        )
+        collection = SimpleNamespace(
+            db=SimpleNamespace(all=lambda sql, *args: db.execute(sql, args).fetchall()),
+            sched=SimpleNamespace(today=500, day_cutoff=scheduler_cutoff),
+        )
+        package = ModuleType("due_day_test_addon")
+        package.__path__ = [str(DUE_TODAY_PATH.parent)]
+        monkeypatch.setitem(sys.modules, package.__name__, package)
+        for name, attributes in {
+            "aqt": {"gui_hooks": SimpleNamespace(), "mw": SimpleNamespace(col=collection)},
+            "aqt.qt": dict.fromkeys(
+                "QAbstractItemView QCheckBox QComboBox QDialog QDate QDateEdit QHBoxLayout "
+                "QLabel QLineEdit QListWidget QListWidgetItem QPushButton QSpinBox QVBoxLayout Qt".split(),
+                object,
+            ),
+            "aqt.utils": dict.fromkeys(("showInfo", "showWarning")),
+            "due_day_test_addon.common": dict.fromkeys(
+                "FILTERED_DECK_ORDER_RANDOM build_shared_deck_action_item card_id_search "
+                "create_or_update_filtered_deck get_card inject_shared_deck_action_html".split()
+            ),
+            "due_day_test_addon.restore_tracker": dict.fromkeys(
+                ("consume_restore_assignments_for_target_decks", "register_restore_batch")
+            ),
+            "due_day_test_addon.settings": {"get_setting": lambda key: True, "set_setting": None},
+        }.items():
+            stub = ModuleType(name)
+            vars(stub).update(attributes)
+            monkeypatch.setitem(sys.modules, name, stub)
+        module = importlib.import_module("due_day_test_addon.due_today")
+        monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: scheduler_cutoff - 1))
+
+        due_start = date(2026, 12, 6)
+        created_day = (due_start, due_start)
+        results = module.qualifying_card_ids_for_range
+        assert set(results([1], due_start, today, include_added_cards=True)) == {
+            first - 1, first, first + 1, first + 5, after_last - 1, after_last,
+        }
+        assert set(results([1], due_start, today, include_added_cards=False, created_range=created_day)) == {
+            first, first + 1,
+        }
+        assert set(results(
+            [1], due_start, today, include_added_cards=True, added_cards_limit=1, created_range=created_day,
+        )) == {first, first + 1, after_last - 1}
+        assert results([1], today, today, include_added_cards=False, created_range=(today, today)) == []
 
 
 def test_due_day_date_pickers_allow_future_dates():
