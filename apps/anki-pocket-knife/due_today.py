@@ -453,13 +453,16 @@ def qualifying_card_ids_for_range(
     ]
 
 
-def _classify(card_ids: list[int]) -> tuple[list[int], list[int]]:
+def _classify(card_ids: list[int]) -> tuple[list[int], list[int], int]:
     audio: list[int] = []
     visual: list[int] = []
+    unstarted = 0
     for card_id in card_ids:
         card = get_card(card_id)
         (visual if rendered_question_has_image(str(card.question() or "")) else audio).append(card_id)
-    return audio, visual
+        if card.type == 0 and card.queue == 0:
+            unstarted += 1
+    return audio, visual, unstarted
 
 
 def _external_filtered_assignments(card_ids: list[int], *, new_only: bool = False) -> dict[int, int]:
@@ -552,7 +555,7 @@ def build_due_day_range(
         created_range=created_range,
         new_only=new_only,
     )
-    audio_ids, visual_ids = _classify(card_ids)
+    audio_ids, visual_ids, _ = _classify(card_ids)
     selected_ids = (
         audio_ids
         if kind == "audio"
@@ -686,9 +689,6 @@ class DueTodayDialog(QDialog):
         self.created_mode.addItem("Anytime", False)
         self.created_mode.addItem("Date range", True)
         self.created_mode.setCurrentIndex(self.created_mode.findData(new_only))
-        self.created_mode.setToolTip(
-            "New cards only uses calendar dates. Due-date range uses Anki's day rollover."
-        )
         created_label.setBuddy(self.created_mode)
         created_row.addWidget(self.created_mode)
         self.created_start_picker = QDateEdit(today_qdate.addDays(-6))
@@ -705,18 +705,19 @@ class DueTodayDialog(QDialog):
         self.summary = QLabel()
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
-        self.include_added_checkbox = QCheckBox("Include new cards created during due dates")
+        self.include_added_checkbox = QCheckBox("Also include new (unstarted) cards created within the due-date range")
         self.include_added_checkbox.setToolTip(
-            "Also include still-new cards created during the due-date range. The card creation filter applies to these too."
+            "Use the dates above as creation dates for unstarted cards. "
+            "If Card created is set to Date range, unstarted cards must match both ranges."
         )
         self.include_added_checkbox.setChecked(_include_added_cards_enabled())
         added_row = QHBoxLayout()
         added_row.addWidget(self.include_added_checkbox)
-        added_row.addWidget(QLabel("Maximum"))
+        added_row.addWidget(QLabel("Maximum new cards"))
         self.added_cards_limit = QSpinBox()
         self.added_cards_limit.setRange(1, 999999)
         self.added_cards_limit.setValue(max(1, int(get_setting(ADDED_CARDS_LIMIT_SETTING) or 20)))
-        self.added_cards_limit.setToolTip("Maximum number of still-new added cards, newest first, across the selected range.")
+        self.added_cards_limit.setToolTip("Limit the number of unstarted cards, newest first.")
         added_row.addWidget(self.added_cards_limit)
         self.added_cards_unlimited = QCheckBox("Unlimited")
         self.added_cards_unlimited.setChecked(bool(get_setting(ADDED_CARDS_UNLIMITED_SETTING)))
@@ -808,6 +809,11 @@ class DueTodayDialog(QDialog):
         for widget in due_controls:
             widget.setVisible(not new_only)
         self.setWindowTitle("Create New-Card Decks" if new_only else "Create Due-Day Decks")
+        self.created_mode.setToolTip(
+            "Filter by calendar creation dates."
+            if new_only
+            else "Apply an extra creation-date filter to both due and unstarted cards, using Anki's day rollover."
+        )
         self._update_added_controls()
         self._refresh_summary()
 
@@ -958,7 +964,7 @@ class DueTodayDialog(QDialog):
     ) -> str:
         start_days_ago = days_ago_for_date(start_date, self.today_date)
         end_days_ago = days_ago_for_date(end_date, self.today_date)
-        audio_ids, visual_ids = _classify(card_ids)
+        audio_ids, visual_ids, unstarted = _classify(card_ids)
         label = deck_date_range_label(start_date, end_date, self.today_date)
         if start_date == end_date:
             if start_days_ago < 0:
@@ -975,10 +981,9 @@ class DueTodayDialog(QDialog):
             else:
                 age_label = f"{abs(offsets[0])} day(s) ago to {offsets[1]} day(s) ahead"
         return (
-            f"{label} ({age_label}): "
-            f"{len(audio_ids)} audio, {len(visual_ids)} visual; "
-            f"{source_count} source selection(s); "
-            f"added cards {'excluded' if not self.include_added_checkbox.isChecked() else 'unlimited' if self.added_cards_unlimited.isChecked() else f'maximum {self.added_cards_limit.value()}'}."
+            f"{label} ({age_label}) · {len(card_ids) - unstarted:,} scheduled · "
+            f"{unstarted:,} new (unstarted)\n"
+            f"{len(audio_ids):,} audio, {len(visual_ids):,} visual · {source_count} source selection(s)"
         )
 
     def _build(self, kind: str) -> None:
