@@ -69,6 +69,8 @@ ADDED_CARDS_UNLIMITED_SETTING = "due_day_added_cards_unlimited"
 DATE_PRESET_SETTING = "due_day_date_preset"
 DATE_START_OFFSET_SETTING = "due_day_date_start_offset"
 DATE_END_OFFSET_SETTING = "due_day_date_end_offset"
+CREATED_MODE_SETTING = "due_day_created_mode"
+CREATED_FROM_SETTING = "due_day_created_from"
 CUSTOM_RELATIVE_PRESET = "custom_relative"
 AUDIO_DECK_ID_SETTING = "due_day_audio_deck_id"
 VISUAL_DECK_ID_SETTING = "due_day_visual_deck_id"
@@ -688,17 +690,23 @@ class DueTodayDialog(QDialog):
         self.created_mode = QComboBox()
         self.created_mode.addItem("Anytime", False)
         self.created_mode.addItem("Date range", True)
-        self.created_mode.setCurrentIndex(self.created_mode.findData(new_only))
+        saved_from = QDate.fromString(str(get_setting(CREATED_FROM_SETTING) or ""), Qt.DateFormat.ISODate)
+        saved_mode = get_setting(CREATED_MODE_SETTING)
+        use_created_range = {"range": True, "anytime": False}.get(saved_mode, new_only or saved_from.isValid())
+        self.created_mode.setCurrentIndex(self.created_mode.findData(use_created_range))
         created_label.setBuddy(self.created_mode)
         created_row.addWidget(self.created_mode)
-        self.created_start_picker = QDateEdit(today_qdate.addDays(-6))
-        self.created_end_picker = QDateEdit(today_qdate)
+        creation_today = QDate.currentDate()
+        self.created_start_picker = QDateEdit(saved_from if saved_from.isValid() else creation_today.addDays(-6))
+        self.created_end_picker = QDateEdit(creation_today)
+        self.created_start_picker.setToolTip("Pocket Knife remembers this date.")
+        self.created_end_picker.setToolTip("Starts at today each time you open the builder.")
         for label, picker in (("From", self.created_start_picker), ("To", self.created_end_picker)):
             created_row.addWidget(QLabel(label))
             picker.setAccessibleName(f"Card created {label.lower()}")
             picker.setDisplayFormat("yyyy-MM-dd")
             picker.setCalendarPopup(True)
-            picker.setEnabled(new_only)
+            picker.setEnabled(use_created_range)
             created_row.addWidget(picker)
         created_row.addStretch(1)
         layout.addLayout(created_row)
@@ -759,6 +767,7 @@ class DueTodayDialog(QDialog):
         self.end_picker.dateChanged.connect(lambda *_args: self._save_relative_range())
         self.card_mode.currentIndexChanged.connect(self._card_mode_changed)
         self.created_mode.currentIndexChanged.connect(self._created_mode_changed)
+        self.created_start_picker.dateChanged.connect(self._save_created_from)
         self.created_start_picker.dateChanged.connect(self._refresh_summary)
         self.created_end_picker.dateChanged.connect(self._refresh_summary)
         self.include_added_checkbox.stateChanged.connect(self._include_added_cards_changed)
@@ -797,9 +806,13 @@ class DueTodayDialog(QDialog):
 
     def _created_mode_changed(self, _index: int) -> None:
         enabled = bool(self.created_mode.currentData())
+        set_setting(CREATED_MODE_SETTING, "range" if enabled else "anytime")
         self.created_start_picker.setEnabled(enabled)
         self.created_end_picker.setEnabled(enabled)
         self._refresh_summary()
+
+    def _save_created_from(self, value: QDate) -> None:
+        set_setting(CREATED_FROM_SETTING, value.toString(Qt.DateFormat.ISODate))
 
     def _card_mode_changed(self, _index: int | None = None) -> None:
         new_only = self._new_only()

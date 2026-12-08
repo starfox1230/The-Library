@@ -57,6 +57,8 @@ DEFAULT_SETTINGS = {
     "due_day_date_preset": "today",
     "due_day_date_start_offset": 0,
     "due_day_date_end_offset": 0,
+    "due_day_created_mode": "",
+    "due_day_created_from": "",
     "due_day_audio_deck_id": 0,
     "due_day_visual_deck_id": 0,
     "due_day_combined_deck_id": 0,
