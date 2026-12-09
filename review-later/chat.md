@@ -44,23 +44,7 @@ Be flexible if the conversation reveals another useful category or task.
 
 # Anki Speed Streak — Review Later
 
-Updated: 2026-12-07 22:59 Central Standard Time
-Cards: 1
+Updated: 2026-12-08 20:42 Central Standard Time
+Cards: 0
 
-## Card 1
-
-Deck: ..Due 2026-11-24 to 2026-12-07 Audio
-Flagged: 2026-12-07T14:22:52-06:00
-Last seen: 2026-12-07T14:22:52-06:00
-Card ID: 1795415172123
-Note ID: 1795415172122
-
-Question:
-00:12
-
-The nonclassic LCIS variant characterized by striking lobular expansion and distention is [...].
-
-Answer:
-00:12
-
-The nonclassic LCIS variant characterized by striking lobular expansion and distention is florid LCIS.
+No currently blue cards were seen in this period.
