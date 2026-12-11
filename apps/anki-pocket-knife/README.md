@@ -27,6 +27,7 @@ Text size is remembered separately from arrow and drawing widths.
 
 ## Included tools
 
+- **Anki Quest controller haptics** automatically uses the installed Speed Streak controller profile and saved vibration patterns for review start, reveal, ratings, and Quest's overtime timer. Keep Speed Streak installed and disabled in Anki while using this feature. Pocket Knife leaves haptics to Speed Streak when it is loaded.
 - `Early Review Deck`: reuses the existing early-review behavior and builds a filtered deck from tomorrow's review cards, prioritizing the longest intervals first.
 - `Create New-Card Decks` builds audio, visual, separate, or combined filtered decks of unstarted cards, newest first. Set **Card created** to **Date range** to choose inclusive calendar creation dates, or **Anytime** to include older unstarted cards. Use **Maximum** for a smaller batch or **Unlimited** to include every match.
 - `Create Due-Day Decks` matches review and learning cards by scheduled due date. **Also include new (unstarted) cards created within the due-date range** adds unstarted cards whose creation dates fall inside those same dates. **Card created → Date range** narrows both groups by creation date. This mode uses Anki’s day rollover and previews the unstarted count separately. Choose **New cards only** in the dialog to switch to the creation-date workflow.

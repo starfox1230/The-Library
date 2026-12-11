@@ -12,6 +12,7 @@ from .king_answer_buttons import install as install_king_answer_buttons
 from .lightning_mode import install as install_lightning_mode
 from .menu import install
 from .no_image_today import install as install_no_image_today
+from .quest_haptics import install as install_quest_haptics
 from .recent_leeches import install as install_recent_leeches
 from .recent_new_cards import install as install_recent_new_cards
 from .review_image_overlay import install as install_review_image_overlay
@@ -41,6 +42,7 @@ install_hard_cards()
 install_king_answer_buttons()
 install_lightning_mode()
 install_no_image_today()
+install_quest_haptics()
 install_recent_leeches()
 install_recent_new_cards()
 install_review_image_overlay()
