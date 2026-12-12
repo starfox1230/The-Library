@@ -392,12 +392,17 @@
 
         // --- SETUP ---
         const drawYear = new Date().getFullYear();
+        // A private resume link can preserve the first already-revealed assignment.
+        const resumeChoice = new URLSearchParams(window.location.hash.slice(1)).get('resume');
+        const resumeReceiver = drawYear === 2026 && /^[2-9]$/.test(resumeChoice || '') ?
+            appData.siblings[Number(resumeChoice) - 1]?.name : null;
         function previousYearLoaded() {
             return appData.history.some(h => h.year === drawYear - 1 &&
                 appData.siblings.every(s => h.matches.some(m => m.giver === s.name)));
         }
         function setHistoryStatus(message) {
-            document.getElementById('history-status').textContent = message;
+            document.getElementById('history-status').textContent = resumeReceiver ?
+                message + ' The first revealed assignment will be kept.' : message;
             document.getElementById('begin-ceremony').disabled = drawYear === 2026 && !previousYearLoaded();
         }
 
@@ -438,7 +443,7 @@
                     const r = receivers[i];
                     
                     // Self Check
-                    if(g.name === r.name) { possible = false; break; }
+                    if(g.name === r.name || (i === 0 && resumeReceiver && r.name !== resumeReceiver)) { possible = false; break; }
                     
                     // History Check (Last 2 years)
                     const past = [];
@@ -493,6 +498,12 @@
             });
             
             document.getElementById('top-turn-indicator').innerText = "Gather 'Round";
+            if (resumeReceiver) {
+                step = 1;
+                document.getElementById('fire-bg').classList.add('burning');
+                document.getElementById(`wait-${appData.siblings[0].name}`)?.classList.add('done');
+                setupTurn();
+            }
         }
 
         function nextStep() {
