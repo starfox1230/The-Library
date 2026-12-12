@@ -252,7 +252,8 @@
                 <!-- JS Generates Cards Here -->
             </div>
             
-            <button class="btn" onclick="generateAndStart()">Begin Ceremony</button>
+            <p id="history-status" role="status"></p>
+            <button class="btn" id="begin-ceremony" onclick="generateAndStart()">Begin Ceremony</button>
         </div>
 
         <!-- HEARTH VIEW -->
@@ -390,6 +391,16 @@
         }
 
         // --- SETUP ---
+        const drawYear = new Date().getFullYear();
+        function previousYearLoaded() {
+            return appData.history.some(h => h.year === drawYear - 1 &&
+                appData.siblings.every(s => h.matches.some(m => m.giver === s.name)));
+        }
+        function setHistoryStatus(message) {
+            document.getElementById('history-status').textContent = message;
+            document.getElementById('begin-ceremony').disabled = drawYear === 2026 && !previousYearLoaded();
+        }
+
         function init() {
             const grid = document.getElementById('setup-grid');
             grid.innerHTML = '';
@@ -405,6 +416,10 @@
 
         // --- ALGORITHM ---
         function generateAndStart() {
+            if (drawYear === 2026 && !previousYearLoaded()) {
+                setHistoryStatus('Load the 2025 history file before starting.');
+                return;
+            }
             const givers = [...appData.siblings];
             let receivers = [...appData.siblings];
             let matches = [];
@@ -619,11 +634,23 @@
         function loadData(input) {
             const file = input.files[0];
             if(!file) return;
+            appData.history = [];
+            setHistoryStatus('Reading history file…');
             const reader = new FileReader();
+            const fail = () => {
+                appData.history = [];
+                setHistoryStatus('Invalid history file. Choose the gift exchange JSON again.');
+                input.value = '';
+            };
+            reader.onerror = reader.onabort = fail;
             reader.onload = function(e) {
                 try {
                     const loaded = JSON.parse(e.target.result);
-                    appData.history = loaded.history || [];
+                    if (!Array.isArray(loaded.history) || !loaded.history.length ||
+                        !loaded.history.every(h => h && Number.isInteger(h.year) && Array.isArray(h.matches) && h.matches.length &&
+                            h.matches.every(m => m && typeof m.giver === 'string' && m.giver.trim() &&
+                                typeof m.receiver === 'string' && m.receiver.trim()))) throw new Error('Invalid history');
+                    appData.history = loaded.history.filter(h => h.year < drawYear).sort((a, b) => a.year - b.year);
                     if(loaded.siblings) {
                         loaded.siblings.forEach(ls => {
                             const local = appData.siblings.find(s => s.name === ls.name);
@@ -633,13 +660,17 @@
                         });
                     }
                     init();
-                    alert("History Loaded!");
-                } catch(err) { alert("Invalid JSON"); }
+                    const years = [...new Set(appData.history.map(h => h.year))].join(', ');
+                    setHistoryStatus(previousYearLoaded() ? `History loaded: ${years}.` :
+                        `No complete ${drawYear - 1} history found. Choose last year’s history JSON.`);
+                    input.value = '';
+                } catch (err) { fail(); }
             };
             reader.readAsText(file);
         }
 
         init();
+        setHistoryStatus(drawYear === 2026 ? 'Load the 2025 history file before starting.' : 'No history loaded.');
     </script>
 </body>
 </html>
