@@ -2796,6 +2796,16 @@
   }
 
   const MILESTONE_RING_CARDS = 50;
+  const MAX_VISIBLE_RINGS = 10;
+
+  // Keep completed groups aligned with their original rating boundaries. The
+  // game owns the full streak and color history, including for undo and records.
+  function visibleOrbitColors(colors, sphereMode) {
+    const groupSize = isMilestoneRingMode(sphereMode) ? MILESTONE_RING_CARDS : 10;
+    const complete = Math.floor(colors.length / groupSize);
+    const hidden = Math.max(0, complete - MAX_VISIBLE_RINGS);
+    return hidden ? colors.slice(hidden * groupSize) : colors;
+  }
 
   function milestoneRingSpacing(totalRingCount) {
     return clamp(17 - (Math.max(0, totalRingCount - 10) * 0.15), 12, 17);
@@ -6066,7 +6076,9 @@
 
   function uploadCrystalScene(renderer, colors, data, signature) {
     const componentCount = Math.max(0, Number(data?.streak || colors.length));
-    const cluster = buildCrystalClusterVertices(componentCount, colors, data);
+    const visibleCount = Math.min(componentCount,
+      MAX_VISIBLE_RINGS * MILESTONE_RING_CARDS + componentCount % MILESTONE_RING_CARDS);
+    const cluster = buildCrystalClusterVertices(visibleCount, colors, data);
     renderer.gl.bindBuffer(renderer.gl.ARRAY_BUFFER, renderer.buffer);
     renderer.gl.bufferData(renderer.gl.ARRAY_BUFFER, cluster.values, renderer.gl.STATIC_DRAW);
     renderer.vertexCount = cluster.vertexCount;
@@ -6089,8 +6101,9 @@
 
   function renderCrystalReactor(data) {
     const scene = $("acgCrystalScene");
-    const colors = Array.isArray(data?.satelliteColors) ? data.satelliteColors : [];
-    const streak = Math.max(0, Number(data?.streak || colors.length));
+    const history = Array.isArray(data?.satelliteColors) ? data.satelliteColors : [];
+    const streak = Math.max(0, Number(data?.streak || history.length));
+    const colors = visibleOrbitColors(history, "milestone");
     const rotationEnabled = isCrystalRotationEnabled(data);
     const colorMode = getCrystalColorMode(data);
     setText("acgCrystalStreak", String(streak));
@@ -6255,7 +6268,7 @@
         return;
       }
       const colors = Array.isArray(data.satelliteColors) ? data.satelliteColors : [];
-      renderRings(colors, data);
+      renderRings(visibleOrbitColors(colors, getSphereMode(data)), data);
     });
   }
 
@@ -6438,6 +6451,15 @@
     state.lastRingCount = ringCount;
   }
 
+  function reuseMilestoneRings(colors, count, mode) {
+    // At the cap a new group replaces an old one without changing the count.
+    const key = mode + "|" + colors.slice(0, count * MILESTONE_RING_CARDS).join("|");
+    const reuse = state.lastCompletedKey === key && count === state.lastRingCount
+      && state.lastColorsSignature.includes(`|${mode}|`);
+    state.lastCompletedKey = key;
+    return reuse;
+  }
+
   function buildMilestoneRingsMarkup(colors, completedRingCount, previousRingCount) {
     let html = "";
     for (let ringIndex = 0; ringIndex < completedRingCount; ringIndex += 1) {
@@ -6508,8 +6530,7 @@
       ? fusionOuterRadius(completedRingCount, liveColors.length)
       : milestoneOuterRadius(completedRingCount, liveColors.length);
     const requiredSize = (outerRadius * 2) + 104;
-    const sameCompletedRings = state.lastColorsSignature.includes(`|${sphereMode}|`)
-      && completedRingCount === state.lastRingCount;
+    const sameCompletedRings = reuseMilestoneRings(colors, completedRingCount, sphereMode);
     if (!sameCompletedRings) {
       const previousRingCount = state.lastColorsSignature.includes(`|${sphereMode}|`) ? state.lastRingCount : 0;
       ringsNode.innerHTML = buildMilestoneRingsMarkup(colors, completedRingCount, previousRingCount);
@@ -6565,8 +6586,7 @@
     satellitesNode.innerHTML = "";
 
     if (isMilestoneRingMode(sphereMode)) {
-      const sameCompletedRings = state.lastColorsSignature.includes(`|${sphereMode}|`)
-        && ringCount === state.lastRingCount;
+      const sameCompletedRings = reuseMilestoneRings(colors, ringCount, sphereMode);
       const liveCount = colors.length - (ringCount * MILESTONE_RING_CARDS);
       if (!sameCompletedRings) {
         const previousRingCount = state.lastColorsSignature.includes(`|${sphereMode}|`) ? state.lastRingCount : 0;
@@ -7315,7 +7335,7 @@
         if (isMilestoneRingMode(sphereMode) && streak > 0 && streak % MILESTONE_RING_CARDS === 0) {
           spawnMilestoneRingConsolidation(
             (Array.isArray(data.satelliteColors) ? data.satelliteColors : []).slice(-MILESTONE_RING_CARDS),
-            Math.floor(streak / MILESTONE_RING_CARDS),
+            Math.min(MAX_VISIBLE_RINGS, Math.floor(streak / MILESTONE_RING_CARDS)),
             sphereMode,
           );
         }
@@ -8080,7 +8100,7 @@
       && visualMode === "sphere"
       && sphereMode === "fusion";
     const visualStreak = holdFusionScene ? state.prevStreak : streak;
-    const visualColors = holdFusionScene ? state.prevColors : colors;
+    const visualColors = holdFusionScene ? state.prevColors : visibleOrbitColors(colors, sphereMode);
 
     setText("acgStreak", String(visualStreak));
     setText("acgScore", score.toLocaleString());
@@ -8221,7 +8241,7 @@
       clearRowsScene();
     }
     if (!holdFusionScene) {
-      state.prevColors = colors.slice();
+      state.prevColors = visualMode === "sphere" ? visualColors.slice() : [];
       state.prevStreak = streak;
     }
   }

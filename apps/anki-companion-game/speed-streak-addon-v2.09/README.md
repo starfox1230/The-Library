@@ -1,4 +1,8 @@
-# Speed Streak 2.09
+# Speed Streak 2.09.1
+
+Long runs keep the full streak, records and rating history. Satellite and Crystal
+show the ten most recent completed groups plus the group being earned. Switch to
+**# Only** in Visual options to see the count without the scene. Keep visuals enabled.
 
 Install `speed_streak_v2_09.ankiaddon` through Anki’s Add-ons window and restart Anki.
 Under **Speed Streak → Settings → Visuals**, choose **Orbital Rings**. Each rating adds
