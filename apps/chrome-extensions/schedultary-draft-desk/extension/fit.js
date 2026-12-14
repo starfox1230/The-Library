@@ -23,12 +23,12 @@ export function calendarSlot(p,s,k,d,marks=ownership(s)){
  const make=(tone,label,detail)=>({tone,label,detail,evidence,note:note?.label,rank,pay});
  // A restriction describes the date, not the existence of a slot. In Sheets mode
  // only a real paid schedule row can produce a shift badge or link.
- const exists=s.sheetMode?observed?.pay>0&&['open','mine','taken'].includes(f):pay>0||f==='mine'||f==='taken';
+ const exists=s.sheetMode?observed?.pay>0&&['open','mine','taken'].includes(f):pay>0||observed?.source==='calendar'&&pay!==0||f==='mine'||f==='taken';
  if(!exists)return make('absent','','');
  const blockedDay=dateBlock(p,d);
  if(entry?.status==='mine')return make(blockedDay?'blocked':'mine','Yours','Already assigned to you.'+(blockedDay?' This date is marked '+blockedDay+'.':''));
  if(entry?.status==='taken'||f==='taken')return make('blocked','Taken','Another resident holds this shift.');
- if(blockedDay)return make('blocked','Blocked','This date is marked '+blockedDay+'. A real shift can still be opened in Sheets.');
+ if(blockedDay)return make('blocked','Blocked','This date is marked '+blockedDay+'. Open the shift to review it.');
  if(f==='unavailable')return make('blocked','Unavailable','Schedultary marked this shift unavailable; the owner is not identified.');
  const other=kinds.find(o=>marks[key(o,d)]?.status==='mine'&&sameDayConflict(p,d,k,o));
  if(other)return {...make('blocked','Blocked','You already hold '+names[other]+' that day.'),conflict:true};

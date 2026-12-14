@@ -1,6 +1,6 @@
 // Run against a provisioned unpacked folder in an isolated, disposable browser profile.
 const {chromium}=require(process.env.PLAYWRIGHT_CORE || 'playwright-core'),assert=require('node:assert/strict');
-(async()=>{const folder=process.argv[2];if(!folder)throw Error('Pass unpacked folder');const ctx=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,args:['--disable-extensions-except='+folder,'--load-extension='+folder]});
+(async()=>{const folder=process.argv[2];if(!folder)throw Error('Pass unpacked folder');const ctx=await chromium.launchPersistentContext('',{channel:'chromium',executablePath:process.env.DRAFT_DESK_CHROMIUM,headless:true,args:['--disable-extensions-except='+folder,'--load-extension='+folder]});
 try{const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker');const id=new URL(sw.url()).host;
 const page=await ctx.newPage();await page.goto('chrome-extension://'+id+'/desk.html');await page.locator('article').first().waitFor();
 await page.locator('#best .manual summary').first().click();const mine=page.getByRole('button',{name:'Mine',exact:true}).first();await mine.click();assert.match(await page.locator('#best article').first().innerText(),/1\/2/);await page.locator('#undo').click();assert.match(await page.locator('#best article').first().innerText(),/0\/2/);
@@ -168,7 +168,7 @@ await cal.waitForFunction(()=>document.getElementById('turn-phase').textContent=
 assert.match(await panel.locator('#turn-counts').innerText(),/N PM 1\/2 · 1 left/);
 assert(await panel.locator('#plan-next').isHidden());
 await panel.getByRole('button',{name:'Start my next turn',exact:true}).click();
-await cal.waitForFunction(()=>document.getElementById('plan-round-count').textContent==='Local round 3');
+await cal.waitForFunction(()=>document.getElementById('plan-round-count').textContent==='Local round 2');
 assert.equal(await panel.locator('#turn-phase').innerText(),'Your turn is in progress');
 assert.match(await panel.locator('#turn-counts').innerText(),/N PM 0\/2 · 2 left/);
 await panel.getByRole('button',{name:'Finish my turn',exact:true}).click();
@@ -177,6 +177,57 @@ await panel.locator('#plan-close').click();
 await cal.locator('#source').selectOption('schedultary');
 await sw.evaluate(async()=>{self.fetch=self.fixtureFetch;await chrome.storage.local.remove('sheetFeed')});
 console.log('Sheets turn baseline, manual pick count, finish and next-round reset passed in Chrome.');
+const room=await ctx.newPage();
+await cal.bringToFront();
+await room.route('https://schedultary.com/drafts',r=>r.fulfill({contentType:'text/html',body:`
+ <select><option>${p.draftName}</option></select>
+ <div id="status">Draft Paused</div><p>Confirmed Picks 0 Shifts</p>
+ <nav aria-label="Draft Sections"><button onclick="pref.hidden=false;live.hidden=true">Preferred Shifts</button><button onclick="pref.hidden=true;live.hidden=false">Live Draft</button></nav>
+ <section id="live"><h2 id="draft-clock">Other</h2><div id="round">Round 1 of 12 · Turn 2 of 10</div>
+ Your draft slot: 5<div><h3 id="draft-feed">Picks</h3><ul>No picks yet.</ul></div></section>
+ <section id="pref" hidden><h2 id="${p.room}">Choose Your Preferred Shifts</h2>
+ <label><input type="checkbox" checked>Autodraft My List</label>
+ <div role="tablist" aria-label="Shift Type">${['US PM','Neuro Evening','US Weekend'].map((k,i)=>`<button role="tab" onclick="dated.setAttribute('aria-label','${k}, Tue Jan 5, number 1 on your list.')">${k} 1 on List</button>`).join('')}</div>
+ <button id="dated" onclick="document.body.dataset.picked='1'">5</button></section>`}));
+await room.goto('https://schedultary.com/drafts');
+const strip=cal.locator('.sched-strip');
+await strip.getByText(/Paused · R1\/12 · Turn 2\/10 · Slot 5/).waitFor({timeout:8000}).catch(async e=>{
+ console.log(await strip.innerText(),await sw.evaluate(async()=>(await chrome.storage.local.get('schedSession')).schedSession?.view));
+ throw e;
+});
+await sw.evaluate(async()=>{
+ const {board={}}=await chrome.storage.local.get('board');
+ board['us|2027-01-05']={status:'unavailable',source:'pick feed',at:1};
+ board['day|2027-01-05']={status:'unavailable',source:'calendar',at:2,verified:true};
+ await chrome.storage.local.set({board});
+});
+await strip.getByText('Read all lists').click();
+await strip.getByText('Site rankings · 3 last read').waitFor({timeout:5000});
+assert.match(await strip.innerText(),/Autodraft ON/);
+assert(await room.locator('#live').isVisible());
+assert.equal(await room.locator('body').getAttribute('data-picked'),null);
+assert.equal((await sw.evaluate(async()=> (await chrome.storage.local.get('board')).board?.['us|2027-01-05']?.status)),undefined);
+assert.equal(await sw.evaluate(async()=> (await chrome.storage.local.get('board')).board['day|2027-01-05'].status),'unavailable');
+await room.evaluate(()=>{
+ document.querySelector('#status').textContent='Live';
+ document.querySelector('#round').textContent='Round 3 of 12 · Turn 5 of 10';
+ document.querySelector('#draft-clock').textContent='You';
+ document.querySelector('ul').innerHTML='<li>You picked Neuro Evening, Tue Jan 5 · Round 3</li>';
+ document.querySelector('p').textContent='Confirmed Picks 1 Shift';
+});
+await strip.getByText(/Your turn · R3/).waitFor({timeout:5000});
+await roundButton.click();
+assert.match(await panel.locator('#turn-counts').innerText(),/N PM 1\/2/);
+assert(await panel.locator('#plan-next').isHidden());
+assert(await strip.getByText('Read all lists').isHidden());
+const missing=await cal.evaluate(()=>chrome.runtime.sendMessage({type:'sched-jump',kind:'us',date:'2027-01-05'}));
+assert.equal(missing.ok,false);assert(await room.locator('#live').isVisible());
+await room.evaluate(()=>document.querySelector('#live').insertAdjacentHTML('beforeend','<button id="find" aria-label="US PM, Tue Jan 5, Open." onclick="document.body.dataset.picked=1">5</button>'));
+const found=await cal.evaluate(()=>chrome.runtime.sendMessage({type:'sched-jump',kind:'us',date:'2027-01-05'}));
+assert.equal(found.ok,true);assert(await room.locator('#find[data-draft-desk-focused]').count());
+assert.equal(await room.locator('body').getAttribute('data-picked'),null);
+await room.close();
+console.log('Paused list read, Autodraft, return to live, clock, feed and no-submit targeting passed.');
 if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){
  await cal.locator('#source').selectOption('sheets');
  await cal.waitForFunction(()=>/checked|read failed/.test(document.querySelector('#sync-state').textContent),null,{timeout:24000});

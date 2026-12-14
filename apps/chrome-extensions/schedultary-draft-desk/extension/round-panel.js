@@ -1,5 +1,6 @@
 import {kinds,names,key,ownership} from './engine.js';
 import {roundPlan,roundStatus,pinPreview} from './round-plan.js';
+import {phase} from './sched-status.js';
 import {turnAction} from './turn-control.js';
 
 export const roundPanelKey='draftRoundPlans';
@@ -95,13 +96,14 @@ export function bindRoundPanel({panel,workbench,toggle,showDate,openSource,chang
  function render(){
  if(!active||!input)return;
  const {plan,state,saved,current,source}=input,result=roundPlan(plan,state,saved,length);input.result=result;
- $('plan-round-count').textContent='Local round '+current;
+ const clock=state.session?.round;
+ $('plan-round-count').textContent=(clock?'Draft round ':'Local round ')+current;
  const sheets=source==='sheets',inTurn=sheets&&state.activeTurn===current,finished=sheets&&state.finishedTurn===current;
- $('plan-earlier').hidden=$('plan-next').hidden=sheets;
+ $('plan-earlier').hidden=$('plan-next').hidden=sheets||!!clock;
  $('plan-earlier').disabled=current<=1||inTurn||trackingBusy;$('plan-next').disabled=inTurn||trackingBusy;$('plan-more').disabled=length>=24;
- $('plan-source-note').textContent=sheets?(state.sheetProblem?'Sheets read failed. Counts reflect the last successful read.':'Start before entering your name. Wait for your last pick to appear before finishing.'):'Schedultary counts assignments with a recorded round. Place undated-round assignments manually below.';
- $('turn-phase').textContent=inTurn?'Your turn is in progress':finished?'Turn finished':sheets?'Not tracking a turn':'Confirmed this round';
- $('turn-phase').parentElement.dataset.active=String(inTurn);
+ $('plan-source-note').textContent=sheets?(state.sheetProblem?'Sheets read failed. Counts reflect the last successful read.':'Start before entering your name. Wait for your last pick to appear before finishing.'):'Local suggestions only. Autodraft follows Site rankings. Expand My Saved Picks on the site if a date is missing.';
+ $('turn-phase').textContent=inTurn?'Your turn is in progress':finished?'Turn finished':sheets?'Not tracking a turn':clock?phase(state.session)+' · confirmed this round':'Confirmed this round';
+ $('turn-phase').parentElement.dataset.active=String(inTurn||!!state.session?.mine);
  $('turn-track').hidden=!sheets;$('turn-track').disabled=trackingBusy;
  $('turn-track').textContent=trackingBusy?'Checking Sheets…':turnAction(state,current).label;
  $('turn-counts').replaceChildren(...kinds.map(k=>{

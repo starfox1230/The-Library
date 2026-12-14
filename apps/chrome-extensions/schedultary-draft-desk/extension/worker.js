@@ -51,27 +51,52 @@ let serial=Promise.resolve();
 async function handle(m){
  const p=await plan;
  if(m.type==='prepare-preferences'){
- const {desk}=await chrome.storage.local.get('desk'),updated=revisedDesk(p,desk);
- if(updated)await chrome.storage.local.set({desk:updated});return true;
+ const {desk,schedUpgrade}=await chrome.storage.local.get(['desk','schedUpgrade']),updated=revisedDesk(p,desk);
+ const changes=updated?{desk:updated}:{};
+ if(schedUpgrade!==p.room&&p.preferredSource==='schedultary')Object.assign(changes,{sourceMode:'schedultary',schedUpgrade:p.room});
+ if(Object.keys(changes).length)await chrome.storage.local.set(changes);return true;
  }
  if(m.type==='sheet-turn')return ['start','finish','next'].includes(m.action)&&Number.isSafeInteger(m.round)&&m.round>0&&refreshSheet(p,true,m);
  if(m.type==='check-claim-auth'||m.type==='apply-turn')return claimAction(p,m);
  if(m.type==='guide-start'||m.type==='guide-move')return guideAction(p,m);
  if(m.type==='sheet-jump')return sheetJump(p,m);
- if(m.type==='sched-jump')return schedJump(p,m);
+ if(m.type==='sched-jump'){
+ const result=await schedJump(p,m);
+ if(result?.ok&&result.report){
+ const saved=await handle({type:'observed',report:result.report});
+ return {ok:saved,message:saved?(m.action==='check'?'Visible board checked.':'Read all three lists. No rankings changed.'):'Could not verify the room.'};
+ }
+ return result;
+ }
  if(m.type==='config')return {room:p.room,draftName:p.draftName,ownerName:p.ownerName,year:Object.keys(p.goals)[0].slice(0,4)};
  const r=m.report;if(r?.room!==p.room||!r.facts)return false;
- const {board={}}=await chrome.storage.local.get('board');let changed=false;
+ const {board={},schedSession:old={}}=await chrome.storage.local.get(['board','schedSession']);let changed=false;
+ const session={...old,...r.session,lists:{...old.lists,...r.lists},confirmed:r.confirmed??old.confirmed};
+ if(r.session?.view==='live'&&!r.session.round){delete session.round;delete session.turn;delete session.mine}
+ if(r.session?.view!=='live')session.mine=false;
+ // Old calendar scans treated some preference controls as unavailable.
+ // A newly validated list retires only those legacy, anonymous observations.
+ // It does not prove an opening or supersede live feed / named owners.
+ for(const kind of kinds)for(const date of r.lists?.[kind]||[]){
+ const id=kind+'|'+date,prior=board[id];
+ const emptyPaused=session.paused&&session.emptyFeed&&session.confirmed===0;
+ if(prior?.status==='unavailable'&&(prior.source==='calendar'||emptyPaused)&&!prior.verified&&!r.facts[id]){
+ delete board[id];changed=true;
+ }
+ }
  for(const [id,f] of Object.entries(r.facts)){
  if(!/^(us|day|neuro)\|\d{4}-\d\d-\d\d$/.test(id)||!['mine','taken','open','unavailable'].includes(f.status))continue;
  let prev=board[id];
  // An unnamed Taken badge is compatible with a previously identified owner.
  if(f.status==='unavailable'&&f.source==='calendar'&&['mine','taken'].includes(prev?.status))continue;
- const round=f.round||(prev?.status===f.status?prev.round:null);
- if(prev?.status===f.status&&prev?.source===f.source&&prev?.round===round)continue;
- board[id]={status:f.status,source:f.source,round,at:Date.now()};changed=true;
+ const round=f.round||(prev?.status===f.status?prev.round:null)||
+ (f.status==='mine'&&r.session?.round===1?1:null);
+ if(prev?.verified&&prev.status===f.status&&prev.source===f.source&&prev.round===round)continue;
+ board[id]={status:f.status,source:f.source,round,verified:true,at:Date.now()};changed=true;
  }
- if(changed)await chrome.storage.local.set({board});return true;
+ const updates=changed?{board}:{};
+ if(JSON.stringify(session)!==JSON.stringify(old))updates.schedSession=session;
+ if(Object.keys(updates).length)await chrome.storage.local.set(updates);return true;
 }
 async function claimAction(p,m){
  try{
@@ -131,17 +156,21 @@ async function sheetJump(p,m){
 async function schedJump(p,m){
  try{
  const {sourceMode}=await chrome.storage.local.get('sourceMode'),year=Object.keys(p.goals)[0].slice(0,4);
- if(sourceMode==='sheets'||!kinds.includes(m.kind)||!/^\d{4}-\d\d-\d\d$/.test(m.date)||m.date.slice(0,4)!==year)throw Error('Select a shift in Schedultary mode.');
- const config={room:p.room,draftName:p.draftName,year};
+ if(sourceMode==='sheets'||!['lists','live','check'].includes(m.action)&&(!kinds.includes(m.kind)||!/^\d{4}-\d\d-\d\d$/.test(m.date)||m.date.slice(0,4)!==year))throw Error('Select a shift in Schedultary mode.');
+ const config={room:p.room,draftName:p.draftName,year,ownerName:p.ownerName};
  const [local,all]=await Promise.all([chrome.tabs.query({currentWindow:true}),chrome.tabs.query({})]);
  const tabs=[...new Map([...local.filter(t=>t.active),...local,...all].map(t=>[t.id,t])).values()];
  const send=(t,args)=>chrome.tabs.sendMessage(t.id,{config,...args},{frameId:0}).catch(()=>null);
  const matches=await Promise.all(tabs.map(t=>send(t,{type:'sched-find'})));
  let tab=tabs[matches.indexOf(true)];
  if(!tab)throw Error('Open the matching Schedultary draft tab, then try again.');
+ if(m.action==='check'){
+ const report=await send(tab,{type:'scan'});
+ return report?.room===p.room?{ok:true,report}:{ok:false,message:'Could not read this draft.'};
+ }
  await chrome.tabs.update(tab.id,{active:true});
  if(!local.some(t=>t.id===tab.id))await chrome.windows.update(tab.windowId,{focused:true});
- const result=await send(tab,{type:'sched-show',date:m.date,kind:m.kind});
+ const result=await send(tab,{type:'sched-show',action:m.action,date:m.date,kind:m.kind});
  return result||{ok:false,message:'Refresh the Schedultary tab and try again.'};
  }catch(e){return {ok:false,message:e.message||'Could not open Schedultary.'}}
 }
@@ -165,7 +194,7 @@ async function guideAction(p,m){
 chrome.runtime.onMessage.addListener((m,s,reply)=>{if(!['config','observed','refresh-sheet','sheet-turn','prepare-preferences','apply-turn','check-claim-auth','guide-start','guide-move','sheet-jump','sched-jump'].includes(m?.type))return;
  if(m.type==='prepare-preferences'&&!['desk.html','calendar.html','turn.html'].some(page=>s.url===chrome.runtime.getURL(page)))return;
  if(m.type==='sheet-turn'&&!['desk.html','calendar.html'].some(page=>s.url===chrome.runtime.getURL(page)))return;
- if(m.type==='sched-jump'&&s.url!==chrome.runtime.getURL('calendar.html'))return;
+ if(m.type==='sched-jump'&&!['desk.html','calendar.html'].some(page=>s.url===chrome.runtime.getURL(page)))return;
  if(m.type==='sheet-jump'&&![chrome.runtime.getURL('calendar.html'),chrome.runtime.getURL('desk.html')].includes(s.url))return;
  if(['apply-turn','check-claim-auth','guide-start'].includes(m.type)&&s.url!==chrome.runtime.getURL('turn.html'))return;
  if(m.type==='guide-move'&&!['desk.html','calendar.html','turn.html'].some(page=>s.url===chrome.runtime.getURL(page)))return;

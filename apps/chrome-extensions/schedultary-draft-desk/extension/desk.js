@@ -9,16 +9,24 @@ import {roundPlan} from './round-plan.js';
 import {turnAction} from './turn-control.js';
 const $=id=>document.getElementById(id),date=d=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}),money=n=>'$'+n.toLocaleString(),say=t=>$('notice').textContent=t;
 const opt=(v,t)=>new Option(t,v);let p,s,h=[],busy=false,source='schedultary',feed;
+import {bindSched,schedState,schedCommand} from './sched-status.js';
+let session;
+const schedStatus=bindSched($('sheet-status'));
+function makeJump(label,k,d){
+ label.classList.add('sched-date');label.tabIndex=0;label.setAttribute('role','button');
+ label.onclick=async()=>{try{say(await schedCommand('show',k,d))}catch(e){say(e.message)}};
+ label.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();label.click()}};
+}
 const sheetsStatus=bindSheetStatus($('sheet-status'));
 const pickReview=bindPickReview({container:$('turn-link'),toggle:$('review-toggle'),frame:$('turn-frame')});
 let plans={},localRounds,turnBusy=false;
-const readState=()=>{const prefs={...s,rule:holidayRuleFor(s)};return source==='sheets'?sheetState(prefs,feed,localRounds):prefs};
+const readState=()=>{const prefs={...s,rule:holidayRuleFor(s)};return source==='sheets'?sheetState(prefs,feed,localRounds):schedState(p,prefs,session,plans.schedultary?.assigned)};
 function tag(t,v){const n=document.createElement(t);n.textContent=v;return n}
 function button(t,fn,c){const b=tag('button',t);b.onclick=fn;if(c)b.className=c;return b}
 function write(){const {board,...desk}=s;return chrome.storage.local.set({desk,undo:h}).catch(()=>say('Local save failed. Keep panel open.'))}
-function act(fn){h.push(JSON.stringify({mark:s.mark,rank:s.rank,round:s.round,rule:s.rule,holidayRuleOverride:!!s.holidayRuleOverride,goals:s.goals,soccer:s.soccer}));if(h.length>35)h.shift();fn();write();draw()}
-function mark(id,status){act(()=>{s.mark[id]={status,round:s.round,at:Date.now()}})}
-function row(k,d,why,mode){const id=key(k,d),box=tag('div','');box.className='row';box.append(tag('b',date(d)+' · '+money(readState().board?.[id]?.pay??p.slots[k][d])));if(why)box.append(tag('small',why));const a=tag('div','');a.className='act';const state=readState(),auto=state.board?.[id],entry=ownership(state)[id],ob=auto?{v:auto.status,at:auto.at}:state.seen[id];a.append(tag('small',entry?(entry.status+' · '+(entry.source||'local correction')):(!ob?'Not verified':ob.v+' seen '+new Date(ob.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))));
+function act(fn){h.push(JSON.stringify({mark:s.mark,rank:s.rank,schedRound:s.schedRound||null,round:s.round,rule:s.rule,holidayRuleOverride:!!s.holidayRuleOverride,goals:s.goals,soccer:s.soccer}));if(h.length>35)h.shift();fn();write();draw()}
+function mark(id,status){act(()=>{s.mark[id]={status,round:readState().round,at:Date.now()}})}
+function row(k,d,why,mode){const id=key(k,d),box=tag('div','');box.className='row';box.append(tag('b',date(d)+' · '+money(readState().board?.[id]?.pay??p.slots[k][d])));if(source!=='sheets')makeJump(box.firstChild,k,d);if(why)box.append(tag('small',why));const a=tag('div','');a.className='act';const state=readState(),auto=state.board?.[id],entry=ownership(state)[id],ob=auto?{v:auto.status,at:auto.at}:state.seen[id];a.append(tag('small',entry?(entry.status+' · '+(entry.source||'local correction')):(!ob?'Not verified':ob.v+' seen '+new Date(ob.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))));
  const manual=tag('details','');manual.className='manual';manual.append(tag('summary','Correct locally'),button('Mine',()=>mark(id,'mine'),'mine'),button('Taken',()=>mark(id,'taken')));if(s.mark[id])manual.append(button('Undo correction',()=>act(()=>delete s.mark[id])));if(source!=='sheets')a.append(manual);
  const arr=s.rank[k],i=arr.indexOf(d);
  if(mode==='rank'){for(const [v,j]of [['↑',i-1],['↓',i+1]]){const b=button(v,()=>act(()=>{[arr[i],arr[j]]=[arr[j],arr[i]]}));b.disabled=!arr[j];a.append(b)}a.append(button('Park',()=>act(()=>arr.splice(i,1))))}
@@ -61,6 +69,7 @@ function drawLedger(state){
  }catch(e){say(e.message)}
  });
  }
+ if(source!=='sheets')makeJump(label,item.kind,item.date);
  const owner=item.status==='mine'?'Yours':item.assignee||'Taken';
  const detail=[owner,item.pay!=null?money(item.pay):'Pay not listed',item.round?(item.source==='local correction'?'Local turn ':'Round ')+item.round:null,item.source].filter(Boolean);
  entry.append(label,tag('small',detail.join(' · ')));group.append(entry);
@@ -69,12 +78,12 @@ function drawLedger(state){
  }));
  host.scrollTop=scroll;
 }
-function draw(){pickReview.render(source==='sheets');drawSupply();const state=readState(),marks=ownership(state),sum=monthly(p,state),isSheets=source==='sheets';$('source').value=source;$('sync').hidden=$('live').hidden=isSheets;sheetsStatus.render(feed,isSheets);$('source-help').textContent=isSheets?'Checks about every '+sheetCheckIntervalMs/1000+' seconds while visible. Use Check now if a change hasn’t appeared yet.':'Dated picks update automatically from the visible draft. Make actual picks in Schedultary.';$('months').replaceChildren(...Object.keys(s.goals).sort().map(m=>{const n=tag('div',new Date(m+'-15T12:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+' '+money(sum[m]||0)+' / '+money(s.goals[m]));n.className='chip';return n}));$('round').textContent='Your turn '+s.round;$('undo').disabled=!h.length;$('best').replaceChildren();
- $('next').textContent=isSheets?turnAction(feed,s.round).label:'Next turn';$('next').disabled=turnBusy||!isSheets&&!!feed?.activeTurn;$('undo').disabled=!h.length||!!feed?.activeTurn;
+function draw(){pickReview.render(source==='sheets');drawSupply();const state=readState(),marks=ownership(state),sum=monthly(p,state),isSheets=source==='sheets';schedStatus(p,state,!isSheets);$('source').value=source;$('sync').hidden=true;$('live').hidden=isSheets;sheetsStatus.render(feed,isSheets);$('source-help').textContent=isSheets?'Checks about every '+sheetCheckIntervalMs/1000+' seconds while visible. Use Check now if a change hasn’t appeared yet.':'Suggestions are local. Autodraft uses Site rankings. Click a date to locate it, not to submit.';$('months').replaceChildren(...Object.keys(s.goals).sort().map(m=>{const n=tag('div',new Date(m+'-15T12:00Z').toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+' '+money(sum[m]||0)+' / '+money(s.goals[m]));n.className='chip';return n}));$('round').textContent=(session?.round&&!isSheets?'Draft round ':'Local round ')+state.round;$('undo').disabled=!h.length;$('best').replaceChildren();
+ $('next').textContent=isSheets?turnAction(feed,s.round).label:'Next turn';$('next').hidden=!isSheets&&!!session?.round;$('next').disabled=turnBusy;$('undo').disabled=!h.length||!!feed?.activeTurn;
  const groups=roundPlan(p,state,plans[source],1).rounds[0].groups;
  for(const k of kinds){const a=tag('article',''),n=groups[k].filter(x=>x.mode==='confirmed').length;a.append(tag('h3',names[k]+(!isSheets||feed?.activeTurn||n?' · '+n+'/2':'')));const rec=groups[k].filter(x=>x.mode==='suggested'||x.mode==='pinned');for(const x of rec)a.append(row(k,x.date,x.mode==='pinned'?'Pinned':'',''));if(!rec.length)a.append(tag('p',n>=2?'Category filled this turn.':'No eligible ranked option. Review other dates below.'));$('best').append(a)}
  drawLedger(state);
- const k=$('kind').value,f=$('filter').value,ds=f==='rank'?s.rank[k]:Object.keys(p.slots[k]).filter(d=>!dateBlock(p,d)&&!s.rank[k].includes(d)&&!marks[key(k,d)]).sort();$('rows').replaceChildren(...ds.map(d=>row(k,d,'',f)));$('rule').value=state.rule;$('soccer').value=s.soccer;
+ const k=$('kind').value,f=$('filter').value,ds=f==='rank'?state.rank[k]:Object.keys(p.slots[k]).filter(d=>!dateBlock(p,d)&&!s.rank[k].includes(d)&&!marks[key(k,d)]).sort();$('rows').replaceChildren(...ds.map(d=>row(k,d,'',f)));$('rule').value=state.rule;$('soccer').value=s.soccer;
  for(const input of $('goals').querySelectorAll('input'))if(document.activeElement!==input)input.value=s.goals[input.dataset.month]}
 async function scan(force=false){if(busy||!p||source==='sheets'&&!force&&document.hidden)return;busy=true;try{
  if(source==='sheets'){await chrome.runtime.sendMessage({type:'refresh-sheet',force});return}
@@ -98,16 +107,17 @@ function drawSupply(){
  if(expanded.has(m))el.open=true;el.ontoggle=()=>{if(!el.isConnected)return;if(el.open)expanded.add(m);else expanded.delete(m)};return el;
  }))}
 const expanded=new Set();
-async function start(){const res=await fetch(chrome.runtime.getURL('local-plan.json'));if(!res.ok)throw Error('Personal plan not found.');p=await res.json();await chrome.runtime.sendMessage({type:'prepare-preferences'});bindGuide($('manual-guide'),p);const saved=await chrome.storage.local.get(['desk','undo','board','sourceMode','sheetFeed']);s=saved.desk||{rank:structuredClone(p.rank),rankRevision:p.rankRevision,goals:{...p.goals},round:1,mark:{},seen:{},soccer:p.soccer||''};s.board=saved.board||{};h=saved.undo||[];source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;
+async function start(){const res=await fetch(chrome.runtime.getURL('local-plan.json'));if(!res.ok)throw Error('Personal plan not found.');p=await res.json();await chrome.runtime.sendMessage({type:'prepare-preferences'});bindGuide($('manual-guide'),p);const saved=await chrome.storage.local.get(['desk','undo','board','sourceMode','sheetFeed','schedSession']);session=saved.schedSession;s=saved.desk||{rank:structuredClone(p.rank),rankRevision:p.rankRevision,goals:{...p.goals},round:1,mark:{},seen:{},soccer:p.soccer||''};s.board=saved.board||{};h=saved.undo||[];source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;
  plans=(await chrome.storage.local.get('draftRoundPlans')).draftRoundPlans||{};localRounds=plans.sheets?.assigned;
  chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;
  if(changes.draftRoundPlans){plans=changes.draftRoundPlans.newValue||{};localRounds=plans.sheets?.assigned}
- const roundChanged=changes.desk&&changes.desk.newValue?.round!==s.round;
+ if(changes.schedSession)session=changes.schedSession.newValue;
+ const roundChanged=changes.desk&&(changes.desk.newValue?.round!==s.round||changes.desk.newValue?.schedRound!==s.schedRound);
  if(roundChanged&&changes.desk.newValue)Object.assign(s,changes.desk.newValue);
  if(changes.board)s.board=changes.board.newValue||{};
  const prev=feed;if(changes.sheetFeed)feed=changes.sheetFeed.newValue;
  if(changes.sourceMode){source=changes.sourceMode.newValue||'schedultary';draw();scan(true)}
- else if(roundChanged||changes.draftRoundPlans||changes.board&&source!=='sheets'||source==='sheets'&&changes.sheetFeed&&prev?.changeAt!==feed?.changeAt)draw();
+ else if(roundChanged||changes.draftRoundPlans||(changes.board||changes.schedSession)&&source!=='sheets'||source==='sheets'&&changes.sheetFeed&&prev?.changeAt!==feed?.changeAt)draw();
  else if(source==='sheets'&&changes.sheetFeed)sheetsStatus.render(feed,true)
  });
  const calendarFrame=$('sidebar-calendar');
@@ -118,7 +128,7 @@ async function start(){const res=await fetch(chrome.runtime.getURL('local-plan.j
  for(const k of kinds)$('ledger-kind').add(opt(k,names[k]));
  for(const id of ['ledger-owner','ledger-kind','ledger-month'])$(id).onchange=()=>drawLedger(readState());
  $('undo').onclick=()=>{if(h.length){Object.assign(s,{holidayRuleOverride:false},JSON.parse(h.pop()));write();draw()}};
- $('next').onclick=async()=>{if(source!=='sheets'){if(!feed?.activeTurn)act(()=>s.round++);return}if(turnBusy)return;
+ $('next').onclick=async()=>{if(source!=='sheets'){if(!session?.round)act(()=>s.schedRound=readState().round+1);return}if(turnBusy)return;
  turnBusy=true;draw();try{const ok=await chrome.runtime.sendMessage({type:'sheet-turn',action:turnAction(feed,s.round).action,round:s.round});
  say(ok?'Turn updated.':'Turn not changed. Check the Sheets connection and try again.')}finally{turnBusy=false;draw()}};
  $('sync').onclick=()=>scan(true);$('clear').onclick=()=>{if(source==='sheets'){say('The Google Sheets feed is refreshed from the workbook.');return}s.seen={};chrome.storage.local.remove('board');write();draw();say('Observations cleared. Current visible category may be read again.')};

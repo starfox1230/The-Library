@@ -11,17 +11,20 @@ const dt=d=>new Date(d+'T12:00Z'),fmt=(d,options)=>dt(d).toLocaleDateString('en-
 const monthName=m=>fmt(m+'-01',{month:'long',year:'numeric'});
 const payFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2});
 let p,s,month,type,pick,months,config,source='schedultary',feed,planStorage;const embedded=window.parent!==window;
+import {bindSched,schedState} from './sched-status.js';
+let session;
+const schedStatus=bindSched($('sheet-status'));
 const sheetsStatus=bindSheetStatus($('sheet-status'));
 const pickReview=embedded?null:bindPickReview({container:$('turn-link'),toggle:$('review-toggle'),frame:$('turn-frame')});
 const planner=embedded?null:bindRoundPanel({panel:$('round-planner'),workbench:$('workbench'),toggle:$('plan-toggle'),showDate,openSource,changeRound});
-const calendarState=()=>{const prefs={...s,rule:holidayRuleFor(s)};return source==='sheets'?{...sheetState(prefs,feed,planStorage?.sheets?.assigned),sheetProblem:!!feed?.problem}:prefs};
+const calendarState=()=>{const prefs={...s,rule:holidayRuleFor(s)};return source==='sheets'?{...sheetState(prefs,feed,planStorage?.sheets?.assigned),sheetProblem:!!feed?.problem}:schedState(p,prefs,session,planStorage?.schedultary?.assigned)};
 async function openSource(kind,date){
  const sheets=source==='sheets';
  if(sheets&&!sheetShiftTarget(config,kind,date,feed?.board?.[key(kind,date)]))throw Error('No verified Sheets cell for that shift.');
  const name=sheets&&(config.claimName||p.ownerName),copied=name&&await copyAssignee(name);
  const r=await chrome.runtime.sendMessage({type:sheets?'sheet-jump':'sched-jump',kind,date});
  if(!r?.ok)throw Error(r?.message||'Could not open the shift.');
- return sheets?(copied?'Copied '+name+' to the clipboard.':'Cell opened, but the clipboard was unavailable.'):'Shift highlighted in Schedultary. No pick made.';
+ return sheets?(copied?'Copied '+name+' to the clipboard.':'Cell opened, but the clipboard was unavailable.'):r.message||'Shift highlighted in Schedultary. No pick made.';
 }
 function showDate(date,kind){
  if(month!=='all')month=date.slice(0,7);
@@ -33,9 +36,9 @@ function showDate(date,kind){
 }
 async function changeRound(delta){
  const {desk,sheetFeed}=await chrome.storage.local.get(['desk','sheetFeed']);
- if(sheetFeed?.activeTurn){$('plan-message').textContent='Finish the active turn in Google Sheets mode first.';return}
- const {board,...defaults}=s,next=Math.max(1,(desk?.round||s.round||1)+delta);
- await chrome.storage.local.set({desk:{...defaults,...desk,round:next}});
+ if(source==='sheets'&&sheetFeed?.activeTurn){$('plan-message').textContent='Finish the active turn in Google Sheets mode first.';return}
+ const {board,...defaults}=s,next=Math.max(1,calendarState().round+delta);
+ await chrome.storage.local.set({desk:{...defaults,...desk,schedRound:next}});
 }
 function shiftChip(kind,date,label,tone,stateLabel,detail,board){
  const target=source==='sheets'?sheetShiftTarget(config,kind,date,board?.[key(kind,date)]):null;
@@ -113,7 +116,7 @@ function drawDetail(detail,state,marks,chosen){
 }
 function draw(){
  const state=calendarState(),marks=ownership(state),chosen=type==='all'?kinds:[type],all=month==='all';
- $('source').value=source;status();$('prev').disabled=all||month===months[0];$('next').disabled=all||month===months.at(-1);$('month').value=month;$('type').value=type;
+ $('source').value=source;status();schedStatus(p,state,!embedded&&source==='schedultary');$('prev').disabled=all||month===months[0];$('next').disabled=all||month===months.at(-1);$('month').value=month;$('type').value=type;
  const detail=$('detail'),y=window.scrollY,active=document.activeElement,focused=active?.closest('.day')?.dataset.date,focusedKind=active?.dataset.kind;
  const totals=monthlyAssignments(p,state,marks);
  $('calendar').replaceChildren(...(all?months:[month]).map(m=>monthGrid(m,state,marks,chosen,totals[m])));
@@ -130,24 +133,25 @@ function status(){
  $('shift-help').hidden=source!=='sheets';sheetsStatus.render(feed,!embedded&&source==='sheets');
 }
 function poll(force=false){if(!embedded&&source==='sheets'&&!document.hidden)chrome.runtime.sendMessage({type:'refresh-sheet',force}).catch(()=>{})}
-async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.json'))).json();await chrome.runtime.sendMessage({type:'prepare-preferences'});const saved=await chrome.storage.local.get(['desk','board','sourceMode','sheetFeed',roundPanelKey]);const defaults={rank:p.rank,rankRevision:p.rankRevision,goals:p.goals,mark:{},seen:{},round:1,soccer:p.soccer};
+async function start(){p=await (await fetch(chrome.runtime.getURL('local-plan.json'))).json();await chrome.runtime.sendMessage({type:'prepare-preferences'});const saved=await chrome.storage.local.get(['desk','board','sourceMode','sheetFeed','schedSession',roundPanelKey]);const defaults={rank:p.rank,rankRevision:p.rankRevision,goals:p.goals,mark:{},seen:{},round:1,soccer:p.soccer};
  if(embedded){
  $('review-toggle').removeAttribute('aria-controls');$('review-toggle').removeAttribute('aria-expanded');
  $('review-toggle').onclick=()=>window.parent.postMessage({kind:'show-pick-review'},location.origin);
  }else{bindGuide($('manual-guide'),p);$('plan-toggle').hidden=false}
  try{config=sheetConfig(p)}catch{} // An unconfigured workbook must not affect Schedultary mode.
- source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;planStorage=saved[roundPanelKey];
+ session=saved.schedSession;source=saved.sourceMode||'schedultary';feed=saved.sheetFeed;planStorage=saved[roundPanelKey];
  s={...defaults,...saved.desk,board:saved.board||{}};months=Object.keys(s.goals).sort();month='all';type='all';
  $('month').add(new Option('All months','all'));for(const m of months)$('month').add(new Option(monthName(m),m));
  for(const k of kinds)$('type').add(new Option(names[k],k));
  const move=m=>{month=m;pick=null;draw();window.scrollTo(0,0)};$('prev').onclick=()=>move(months[months.indexOf(month)-1]);$('next').onclick=()=>move(months[months.indexOf(month)+1]);$('month').onchange=e=>move(e.target.value);$('type').onchange=e=>{type=e.target.value;draw()};
  $('source').onchange=e=>chrome.storage.local.set({sourceMode:e.target.value});
  chrome.storage.onChanged.addListener((c,a)=>{if(a!=='local')return;
+ if(c.schedSession)session=c.schedSession.newValue;
  if(c.desk||c.board)s={...s,...(c.desk?.newValue||{}),board:c.board?c.board.newValue||{}:s.board};
  if(c[roundPanelKey])planStorage=c[roundPanelKey].newValue;
  const prev=feed;if(c.sheetFeed)feed=c.sheetFeed.newValue;
  if(c.sourceMode){source=c.sourceMode.newValue||'schedultary';$('jump-status').textContent='';poll(true)}
- if(c.desk||c.sourceMode||c.board&&source!=='sheets'||c.sheetFeed&&source==='sheets'&&feed?.changeAt!==prev?.changeAt)draw();
+ if(c.desk||c.sourceMode||(c.board||c.schedSession)&&source!=='sheets'||c.sheetFeed&&source==='sheets'&&feed?.changeAt!==prev?.changeAt)draw();
  else if(c[roundPanelKey])draw();
  else if(c.sheetFeed){status();if(source==='sheets'&&!!prev?.problem!==!!feed?.problem)planner?.update(p,calendarState(),source,planStorage)}
  });
