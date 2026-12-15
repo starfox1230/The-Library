@@ -61,6 +61,16 @@ const assert=require('node:assert/strict');
  assert.equal(june.facts['us|2027-06-18'].status,'mine');
  assert.equal(june.facts['us|2027-06-19'].status,'taken');
  assert.equal(await page.locator('details').getAttribute('open'),null);
+ await page.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<div>Confirmed Picks 2 Shifts Before Tax $1,750</div>'));
+ assert.equal((await read()).session.savedIds,null,'partial list must not retire previous picks');
+ await page.evaluate(()=>document.querySelector('details ul').insertAdjacentHTML('beforeend','<li>US Weekend, Sat Jun 19</li>'));
+ const complete=await read();
+ assert.deepEqual(complete.session.savedIds,['day|2027-06-19','us|2027-06-18']);
+ assert.equal(complete.session.gross,1750);
+ await page.evaluate(()=>document.querySelector('details').open=true);
+ assert.deepEqual((await read()).session.savedIds,complete.session.savedIds);
+ await page.evaluate(()=>document.querySelector('details li').textContent='US Weekend, Sat Jun 19');
+ assert.equal((await read()).session.savedIds,null,'duplicate dates are not a complete list');
  console.log('June weekend pick, other owner and collapsed saved picks passed.');
  console.log('136 ranks, ownership, missing rows, saved order, unsaved edits and turn interrupt passed.');
  }finally{await browser.close()}

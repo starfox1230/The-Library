@@ -94,7 +94,7 @@ function scan(config={}){
  const room=matchingDraft(config);if(!room)return {info:'No matching draft in view.'};
  const year=config.year||(/round-r4-six-month-20261121$/.test(room)?'2027':null);
  if(!year)return {info:'Draft year not configured.'};
- const seen={},facts={},visible=schedVisible,info=roomInfo(config),ranked=[];
+ const seen={},facts={},visible=schedVisible,info=roomInfo(config),ranked=[],personal=[];
  const put=(id,status,source,text)=>{facts[id]={status,source,round:Number(text.match(/\bround\s*#?\s*(\d+)\b/i)?.[1])||null}};
  const feed=document.getElementById('draft-feed');
  if(feed){const root=/^H[1-6]$/.test(feed.tagName)?feed.parentElement:feed;
@@ -110,10 +110,14 @@ function scan(config={}){
  if(!visible(h)||! /^(?:my saved picks|my confirmed picks|your confirmed picks|confirmed picks)(?:\s*\(\d+\))?$/i.test(clean(h.innerText)))continue;
  const root=h.parentElement;if(!root||root===document.body||root.querySelector('header,main,select')||/rank your preferred shifts/i.test(root.innerText))continue;
  const closed=root.matches('details:not([open])')&&h.matches('summary');
+ const expected=clean(h.innerText).match(/\(\s*(\d+)\s*\)$/);
+ const ids=new Set();
  for(const n of root.querySelectorAll(closed?'li':'li,tr,article,p,div')){
  const tx=clean(closed?n.textContent:n.innerText);if((!closed&&!visible(n))||n.closest('[hidden],[aria-hidden=true]')||tx.length>220||/prefer|rank|backup|available|open shift/i.test(tx))continue;
- const id=slotId(tx,year);if(id)put(id,'mine','confirmed personal list',tx);
- }}
+ const id=slotId(tx,year);if(id){ids.add(id);put(id,'mine','confirmed personal list',tx)}
+ }
+ if(expected&&ids.size===Number(expected[1]))personal.push([...ids].sort());
+ }
  for(const n of document.querySelectorAll('button,[role=checkbox],input[type=checkbox],[role=button]')){
  if(!visible(n))continue;const label=clean(n.getAttribute('aria-label')||Array.from(n.labels||[]).map(l=>l.innerText).join(' ')||n.title||'');
  const rank=label.match(/,\s*number\s+(\d+)\s+on your list\b/i);
@@ -128,6 +132,10 @@ function scan(config={}){
  else if(Object.keys(counts).length===3)info.rankedTotal=Object.values(counts).reduce((a,b)=>a+b,0);
  if(Object.keys(counts).length)info.listCounts=counts;
  const confirmed=clean(document.body.innerText).match(/Confirmed Picks\s*(\d+)\s*Shifts?\b/i);
+ // Only a complete, independently counted list supersedes older observations.
+ info.savedIds=confirmed&&personal.length===1&&personal[0].length===Number(confirmed[1])?personal[0]:null;
+ const gross=clean(document.body.innerText).match(/Before Tax\s*\$\s*([\d,]+(?:\.\d{1,2})?)/i);
+ info.gross=gross?Number(gross[1].replaceAll(',','')):null;
  return {room,seen,facts,lists,session:info,confirmed:confirmed?Number(confirmed[1]):null,info:Object.keys(facts).length+' dated shift labels / picks'};
 }
 const schedVisible=n=>!!n?.getClientRects().length&&!n.closest('[hidden],[aria-hidden="true"]');
@@ -216,7 +224,7 @@ if(typeof chrome!=='undefined'&&chrome.runtime?.onMessage){
  if(m?.type==='sched-show'){showDatedShift(m.config||config||{},m).then(reply,()=>reply({ok:false,message:'Could not locate the shift.'}));return true}
  });
  chrome.runtime.sendMessage({type:'config'}).then(c=>{config=c;if(!c)return;const queue=()=>{if(!timer)timer=setTimeout(()=>{timer=null;report().catch(()=>{})},160)};
- new MutationObserver(queue).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','hidden','aria-hidden','aria-describedby','aria-selected','aria-pressed','class']});
+ new MutationObserver(queue).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','hidden','open','aria-hidden','aria-describedby','aria-selected','aria-pressed','class']});
  document.addEventListener('visibilitychange',queue);document.addEventListener('change',queue);queue()}).catch(()=>{});
 }
 if(typeof module!=='undefined')module.exports={parseSlot,slotId,who};

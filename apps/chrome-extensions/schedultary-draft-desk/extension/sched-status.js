@@ -1,14 +1,34 @@
-import {dateBlock,kinds,key,names,ownership,sameDayConflict} from './engine.js';
+import {dateBlock,kinds,key,names,ownership,sameDayConflict,monthly} from './engine.js';
+
+// Eligibility is not a pay table. A confirmed exception still earns the
+// ordinary (or holiday) rate when that class has one unambiguous plan rate.
+function exceptionRate(p,k,date){
+ const holiday=d=>!!p.holidays?.includes(d);
+ const rates=new Set(Object.entries(p.slots[k]||{}).filter(([d])=>holiday(d)===holiday(date)).map(([,pay])=>pay));
+ const [rate]=rates;
+ return rates.size===1&&Number.isFinite(rate)&&rate>0?rate:undefined;
+}
 
 export function schedState(p,s,session,assigned={}){
  const round=session?.round||s.schedRound||1;
- const board={...s.board},seen={...s.seen};
+ const board={...s.board},seen={...s.seen},mark={...s.mark};
+ const saved=session?.savedIds&&new Set(session.savedIds);
+ if(saved){
+ // Leave local corrections intact in storage, but never double-count them.
+ for(const [id,entry] of Object.entries(mark))if(entry.status==='mine'||saved.has(id))delete mark[id];
+ }
+ for(const [id,entry] of Object.entries(board)){
+ if(entry.status!=='mine')continue;
+ if(saved&&!saved.has(id)){delete board[id];continue}
+ const [k,date]=id.split('|');
+ if(entry.pay==null&&p.slots[k]?.[date]==null)board[id]={...entry,pay:exceptionRate(p,k,date)};
+ }
  for(const k of kinds)for(const date of session?.lists?.[k]||[])delete seen[key(k,date)];
  for(const [id,r] of Object.entries(assigned)){
  if(board[id]?.status==='mine'&&!board[id].round)board[id]={...board[id],round:r};
  }
  const rank=Object.fromEntries(kinds.map(k=>[k,(session?.lists?.[k]??s.rank[k]).filter(d=>!dateBlock(p,d)&&p.slots[k][d])]));
- return {...s,rank,round,board,session,seen};
+ return {...s,rank,round,board,session,seen,mark};
 }
 export function siteChoices(p,s,k){
  const mine=ownership(s);
@@ -51,6 +71,10 @@ export function bindSched(host){
  read.hidden=!a?.paused;
  const warnings=[];
  if(a?.confirmed!=null&&a.confirmed!==mine)warnings.push('Site: '+a.confirmed+' confirmed; '+mine+' identified here. Expand My Saved Picks.');
+ if(a?.gross!=null&&a.confirmed===mine){
+ const estimate=Object.values(monthly(p,s,marks)).reduce((a,b)=>a+b,0);
+ if(Math.abs(estimate-a.gross)>.005)warnings.push('Pay mismatch: Schedultary $'+a.gross.toLocaleString()+' vs. local $'+estimate.toLocaleString()+'. Check saved picks and rates.');
+ }
  const order=['us','neuro','day'],count=order.filter(k=>a?.lists?.[k]).length;
  const choices=order.map(k=>siteChoices(p,s,k));
  const stale=order.filter(k=>a?.listCounts?.[k]!=null&&a.listCounts[k]!==a.lists?.[k]?.length);

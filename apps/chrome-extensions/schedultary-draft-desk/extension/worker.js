@@ -95,6 +95,12 @@ async function handle(m){
  if(prev?.verified&&prev.status===f.status&&prev.source===f.source&&prev.round===round)continue;
  board[id]={status:f.status,source:f.source,round,verified:true,at:Date.now()};changed=true;
  }
+ if(r.session?.savedIds){
+ const saved=new Set(r.session.savedIds);
+ for(const [id,f] of Object.entries(board)){
+ if(f.status==='mine'&&!saved.has(id)){delete board[id];changed=true}
+ }
+ }
  const updates=changed?{board}:{};
  if(JSON.stringify(session)!==JSON.stringify(old))updates.schedSession=session;
  if(Object.keys(updates).length)await chrome.storage.local.set(updates);return true;
