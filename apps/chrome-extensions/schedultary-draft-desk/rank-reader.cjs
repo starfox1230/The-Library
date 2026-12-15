@@ -55,6 +55,13 @@ const assert=require('node:assert/strict');
  assert.equal((await refresh()).ok,false);
  assert.equal(await page.evaluate(()=>clicks.length),1);
  assert.equal(await page.isChecked('[type=checkbox]'),true);
+ await page.setContent('<select><option>Example</option></select><details><summary>My Saved Picks (2)</summary><ul><li>US PM, Fri Jun 18</li></ul></details><div><h3 id="draft-feed">Picks</h3><ul><li>Turn 25<span>Test User took </span><span>US Weekend, Sat Jun 19</span></li><li>Turn 25Another User took US PM, Sat Jun 19</li></ul></div>');
+ const june=await read();
+ assert.equal(june.facts['day|2027-06-19'].status,'mine');
+ assert.equal(june.facts['us|2027-06-18'].status,'mine');
+ assert.equal(june.facts['us|2027-06-19'].status,'taken');
+ assert.equal(await page.locator('details').getAttribute('open'),null);
+ console.log('June weekend pick, other owner and collapsed saved picks passed.');
  console.log('136 ranks, ownership, missing rows, saved order, unsaved edits and turn interrupt passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

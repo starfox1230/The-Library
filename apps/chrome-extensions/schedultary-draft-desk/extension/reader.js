@@ -9,9 +9,9 @@ function slotId(text,year){
 function parseSlot(label,year){const id=slotId(label,year),m=label.match(/,\s*(Open|Taken|Can['’]t|Yours|Your pick|Assigned|Drafted|Picked)\b/i);return id&&m?[id,/^open$/i.test(m[1])?'open':'unavailable']:null}
 function who(text,owner,feed=false){
  const words=v=>' '+clean(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
- const me=owner&&words(text).includes(words(owner));
+ const me=owner&&words(text.replace(/^Turn\s*\d+\s*/i,'')).includes(words(owner));
  if(/\b(yours|your (?:confirmed )?pick|assigned to you|picked by you|you (?:picked|drafted|selected))\b/i.test(text)||me&&(feed||/\b(?:taken by|assigned to|picked by|drafted by|picked|drafted|taken)\b/i.test(text)))return 'mine';
- if(/\b(?:taken by|assigned to|picked by|drafted by)\s+\p{L}/iu.test(text)||feed&&/\b(picked|drafted|selected)\b/i.test(text))return 'taken';
+ if(/\b(?:taken by|assigned to|picked by|drafted by)\s+\p{L}/iu.test(text)||feed&&/\b(picked|drafted|selected|took)\b/i.test(text))return 'taken';
  return null;
 }
 function matchingDraft(config){
@@ -98,9 +98,10 @@ function scan(config={}){
  const put=(id,status,source,text)=>{facts[id]={status,source,round:Number(text.match(/\bround\s*#?\s*(\d+)\b/i)?.[1])||null}};
  const feed=document.getElementById('draft-feed');
  if(feed){const root=/^H[1-6]$/.test(feed.tagName)?feed.parentElement:feed;
- const nodes=[...root.querySelectorAll('li,tr,article,div,p')].reverse(),used=new Set();
+ // Read the entire pick, not a date-only child without its owner.
+ const nodes=[...root.querySelectorAll('li,tr,article,div,p')].filter(n=>!n.parentElement.closest('li,tr,article')).reverse(),used=new Set();
  for(const n of nodes){if(!visible(n)||[...n.children].some(c=>used.has(c))){if([...n.children].some(c=>used.has(c)))used.add(n);continue}
- const tx=clean(n.innerText);if(tx.length>420||/\b(preference|ranking|auto.?draft my list|next turn)\b/i.test(tx))continue;
+ const tx=clean(n.innerText).replace(/^Turn\s*\d+\s*/i,'');if(tx.length>420||/\b(preference|ranking|auto.?draft my list|next turn)\b/i.test(tx))continue;
  const id=slotId(tx,year),st=who(tx,config.ownerName,true)||(n.matches('li,tr,article')?(/\byou\b/i.test(tx)?'mine':'unavailable'):null);if(!id||!st)continue;used.add(n);
  if(!facts[id]||facts[id].status==='unavailable'&&facts[id].source==='pick feed')put(id,st,'pick feed',tx);else if(st!=='unavailable'&&facts[id].status!==st)facts[id]={status:'unavailable',source:'mixed pick history',round:null};
  }}
@@ -108,8 +109,9 @@ function scan(config={}){
  for(const h of document.querySelectorAll('h2,h3,h4,summary,legend,[role=heading]')){
  if(!visible(h)||! /^(?:my saved picks|my confirmed picks|your confirmed picks|confirmed picks)(?:\s*\(\d+\))?$/i.test(clean(h.innerText)))continue;
  const root=h.parentElement;if(!root||root===document.body||root.querySelector('header,main,select')||/rank your preferred shifts/i.test(root.innerText))continue;
- for(const n of root.querySelectorAll('li,tr,article,p,div')){
- const tx=clean(n.innerText);if(!visible(n)||tx.length>220||/prefer|rank|backup|available|open shift/i.test(tx))continue;
+ const closed=root.matches('details:not([open])')&&h.matches('summary');
+ for(const n of root.querySelectorAll(closed?'li':'li,tr,article,p,div')){
+ const tx=clean(closed?n.textContent:n.innerText);if((!closed&&!visible(n))||n.closest('[hidden],[aria-hidden=true]')||tx.length>220||/prefer|rank|backup|available|open shift/i.test(tx))continue;
  const id=slotId(tx,year);if(id)put(id,'mine','confirmed personal list',tx);
  }}
  for(const n of document.querySelectorAll('button,[role=checkbox],input[type=checkbox],[role=button]')){

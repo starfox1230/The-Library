@@ -10,6 +10,7 @@ import {turnAction} from './turn-control.js';
 const $=id=>document.getElementById(id),date=d=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}),money=n=>'$'+n.toLocaleString(),say=t=>$('notice').textContent=t;
 const opt=(v,t)=>new Option(t,v);let p,s,h=[],busy=false,source='schedultary',feed;
 import {bindSched,schedState,schedCommand} from './sched-status.js';
+import {readDraftTab} from './reconnect.js';
 let session;
 const schedStatus=bindSched($('sheet-status'));
 function makeJump(label,k,d){
@@ -87,13 +88,13 @@ function draw(){pickReview.render(source==='sheets');drawSupply();const state=re
  for(const input of $('goals').querySelectorAll('input'))if(document.activeElement!==input)input.value=s.goals[input.dataset.month]}
 async function scan(force=false){if(busy||!p||source==='sheets'&&!force&&document.hidden)return;busy=true;try{
  if(source==='sheets'){await chrome.runtime.sendMessage({type:'refresh-sheet',force});return}
- const [t]=await chrome.tabs.query({active:true,currentWindow:true}),r=await chrome.tabs.sendMessage(t.id,{type:'scan',config:{room:p.room,draftName:p.draftName,ownerName:p.ownerName,year:Object.keys(p.goals)[0].slice(0,4)}});
+ const [t]=await chrome.tabs.query({active:true,currentWindow:true}),r=await readDraftTab(t,{room:p.room,draftName:p.draftName,ownerName:p.ownerName,year:Object.keys(p.goals)[0].slice(0,4)});
  if(r.room!==p.room){$('live').textContent='Not reading this room · showing last observations';return}
  await chrome.runtime.sendMessage({type:'observed',report:r});
  const n=Object.keys(r.facts||{}).length;
  const known=Object.values(ownership(s)).filter(x=>x.status==='mine').length;
  $('live').textContent=(n?'Watching draft · '+n+' visible shift records':'Watching draft · no dated shift records visible here')+' · '+(r.confirmed!=null?'site confirms '+r.confirmed+(known!==r.confirmed?' ('+known+' identified here)':'')+' · ':'')+new Date().toLocaleTimeString();
- }catch{if(source==='sheets')sheetsStatus.render({...feed,checkedAt:Date.now(),problem:true},true);else $('live').textContent='Last observations only · open the Schedultary draft tab.'}finally{busy=false}}
+ }catch{if(source==='sheets')sheetsStatus.render({...feed,checkedAt:Date.now(),problem:true},true);else $('live').textContent='Disconnected · showing cached picks. Open Schedultary or refresh it between turns.'}finally{busy=false}}
 function drawSupply(){
  const data=pressure(p,readState());$('supply').replaceChildren(...Object.entries(data).sort().map(([m,x])=>{
  const el=tag('details','');el.className='supply';el.dataset.level=x.level;

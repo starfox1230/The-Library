@@ -1,6 +1,7 @@
 import {sheetConfig,csvUrl,parseTab,sheetFailure,sheetShiftTarget,sheetCheckDelay,sheetRetryAt,sheetEditorTarget,sheetTurnBoard} from './sheet-feed.js';
 import {holidayRuleFor,names,kinds} from './engine.js';
 import {revisedDesk} from './rank-update.js';
+import {readDraftTab} from './reconnect.js';
 
 import {getFileToken,googleSheetClient,verifiedApply} from './turn-write.js';
 
@@ -163,6 +164,13 @@ async function schedJump(p,m){
  const send=(t,args)=>chrome.tabs.sendMessage(t.id,{config,...args},{frameId:0}).catch(()=>null);
  const matches=await Promise.all(tabs.map(t=>send(t,{type:'sched-find'})));
  let tab=tabs[matches.indexOf(true)];
+ if(!tab&&m.action==='check'){
+ const active=local.find(t=>t.active);
+ if(active&&/^https:\/\/schedultary\.com\/drafts(?:[/?#]|$)/.test(active.url||'')){
+ const report=await readDraftTab(active,config);
+ if(report?.room===p.room)return {ok:true,report};
+ }
+ }
  if(!tab)throw Error('Open the matching Schedultary draft tab, then try again.');
  if(m.action==='check'){
  const report=await send(tab,{type:'scan'});
