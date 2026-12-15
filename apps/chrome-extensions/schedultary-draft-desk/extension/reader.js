@@ -23,8 +23,9 @@ function roomInfo(config){
  const round=body.match(/\bRound\s*(\d+)\s*of\s*(\d+)[^\d]{0,10}?\bTurn\s*(\d+)\s*of\s*(\d+)/i);
  const slot=body.match(/Your draft slot:\s*(\d+)/i);
  const auto=[...document.querySelectorAll('input[type=checkbox]')].find(n=>schedVisible(n)&&[...(n.labels||[])].some(l=>/Autodraft My List/i.test(l.innerText)));
- const info={view:clock||schedVisible(document.getElementById('draft-feed'))?'live':schedVisible(document.getElementById(config.room))?'preferences':'other',
+ const info={view:clock||schedVisible(document.getElementById('draft-feed'))?'live':schedVisible(document.getElementById(config.room))||/Rank Your Preferred Shifts/i.test(body)?'preferences':'other',
  paused:/\bdraft (?:is )?paused\b/i.test(body)};
+ const explicitTurn=/\b(?:your turn:\s*open live draft|it['’]s your turn|you are on the clock)\b/i.test(body);
  if(auto)info.auto=auto.checked;
  const feed=document.getElementById('draft-feed');
  if(schedVisible(feed))info.emptyFeed=/\bNo picks yet\b/i.test(clean(feed.parentElement.innerText));
@@ -34,12 +35,61 @@ function roomInfo(config){
  Object.assign(info,{round:+round[1],rounds:+round[2],turn:+round[3],turns:+round[4],
  mine:!info.paused&&(/^(?:you|your turn)$/i.test(name)||name.toLowerCase()===config.ownerName?.toLowerCase())});
  }
+ if(explicitTurn&&!info.paused)info.mine=true;
  return info;
 }
-const tabType=n=>slotType(clean(n.innerText));
+const tabType=n=>slotType(clean(n.innerText).replace(/\d.*$/,''));
 function slotType(text){return /^US PM\b/i.test(text)?'us':/^US (?:Weekend|Day|AM)\b/i.test(text)?'day':/^(?:Neuro (?:Evening|PM)|N PM)\b/i.test(text)?'neuro':null}
-const typeTabs=()=>[...document.querySelectorAll('[role=tablist][aria-label="Shift Type" i] [role=tab]')].filter(schedVisible);
+const typeTabs=()=>[...document.querySelectorAll('[role=tab],button')].filter(n=>schedVisible(n)&&
+ (n.matches('[role=tablist][aria-label="Shift Type" i] [role=tab]')||
+ /^(?:US PM|US Weekend|Neuro Evening)\s*\d+\s+on list$/i.test(clean(n.innerText))));
+const selectedTab=n=>n.getAttribute('aria-selected')==='true'||n.getAttribute('aria-pressed')==='true';
 const section=title=>[...document.querySelectorAll('nav[aria-label="Draft Sections" i] button')].find(n=>schedVisible(n)&&clean(n.innerText)===title);
+const editing=()=>/unsaved changes|saving your list|saving ranking|discard changes|save your ranking before switching/i.test(document.body.innerText);
+const categories=['us','neuro','day'];
+function savedOrders(year,ranked){
+ // Picked and full dates lose their calendar rank labels. The ordered list
+ // still has one Move … Up/Down pair for every date, including those dates.
+ const lists={},counts={},moves=new Set(),review=[];
+ for(const n of document.querySelectorAll('button,[role=tab],[role=button]')){
+ if(!schedVisible(n))continue;
+ const text=clean(n.innerText),kind=tabType(n);
+ const count=text.match(/^(?:US PM|US Weekend|Neuro Evening)\s*(?:\((\d+)\)|(\d+)\s+on list)$/i);
+ if(kind&&count)counts[kind]=Number(count[1]??count[2]);
+ const label=clean(n.getAttribute('aria-label')||n.title);
+ if(!/^move .+ (up|down)$/i.test(label))continue;
+ const id=slotId(label,year);
+ if(id)moves.add(id);
+ }
+ const body=clean(document.body.innerText);
+ const header=body.match(/\b(US PM|Neuro Evening|US Weekend) Ranking\s+(\d+)\s+Ranked\b/i);
+ if(header)counts[slotType(header[1])]=Number(header[2]);
+ const side=body.match(/\bMy (US PM|Neuro Evening|US Weekend) List\s+(\d+)\s+ranked\b/i);
+ if(side)counts[slotType(side[1])]=Number(side[2]);
+ if(editing())return {lists,counts:{}};
+ // The review editor uses plain Up/Down buttons and a numbered row.
+ if(/Save Ranking/i.test(body)){
+ for(const row of document.querySelectorAll('li,[role=listitem]')){
+ if(!schedVisible(row))continue;
+ const text=clean(row.innerText),m=text.match(/^#?\s*(\d+)\s*(US PM|Neuro Evening|US Weekend),\s*((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+[A-Z][a-z]{2}\s+\d{1,2})(?=\b|\d{1,2}(?::\d\d)?\s*[AP]M)/i);
+ if(!m||!Array.from(row.querySelectorAll('button')).some(n=>clean(n.innerText)==='Remove'))continue;
+ const id=slotId(m[2]+', '+m[3],year);
+ if(id)review.push({id,rank:+m[1]});
+ }
+ }
+ for(const kind of categories){
+ const count=counts[kind];if(count===undefined)continue;
+ const matches=x=>x.id.startsWith(kind+'|');
+ const ordered=[...moves].filter(id=>id.startsWith(kind+'|')).map((id,i)=>({id,rank:i+1}));
+ const labels=ranked.filter(matches);
+ for(const rows of [review.filter(matches),ordered,labels.slice().sort((a,b)=>a.rank-b.rank)]){
+ if(rows.length!==count||!rows.every((x,i)=>x.rank===i+1)||new Set(rows.map(x=>x.id)).size!==count)continue;
+ if(labels.some(x=>rows[x.rank-1]?.id!==x.id))continue;
+ lists[kind]=rows.map(x=>x.id.split('|')[1]);break;
+ }
+ }
+ return {lists,counts};
+}
 function scan(config={}){
  const room=matchingDraft(config);if(!room)return {info:'No matching draft in view.'};
  const year=config.year||(/round-r4-six-month-20261121$/.test(room)?'2027':null);
@@ -70,14 +120,11 @@ function scan(config={}){
  const tx=clean([label,n.title,n.innerText,...(n.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean).map(x=>document.getElementById(x)?.innerText)].join(' '));
  const st=who(tx,config.ownerName);if(!facts[id]||facts[id].status==='unavailable'||st==='mine')put(id,st||availability,'calendar',tx);
  }
- const lists={};
- for(const tab of typeTabs()){
- const kind=tabType(tab),count=clean(tab.innerText).match(/(\d+)\s*on list/i);
- if(!kind||!count)continue;
- const rows=ranked.filter(x=>x.id.startsWith(kind+'|')).sort((a,b)=>a.rank-b.rank);
- if(rows.length===+count[1]&&rows.every((x,i)=>x.rank===i+1)&&new Set(rows.map(x=>x.id)).size===rows.length)
- lists[kind]=rows.map(x=>x.id.split('|')[1]);
- }
+ const {lists,counts}=info.view==='live'?{lists:{},counts:{}}:savedOrders(year,ranked);
+ const total=clean(document.body.innerText).match(/\b(\d+)\s+Shifts? Ranked\b/i);
+ if(total&&!editing())info.rankedTotal=Number(total[1]);
+ else if(Object.keys(counts).length===3)info.rankedTotal=Object.values(counts).reduce((a,b)=>a+b,0);
+ if(Object.keys(counts).length)info.listCounts=counts;
  const confirmed=clean(document.body.innerText).match(/Confirmed Picks\s*(\d+)\s*Shifts?\b/i);
  return {room,seen,facts,lists,session:info,confirmed:confirmed?Number(confirmed[1]):null,info:Object.keys(facts).length+' dated shift labels / picks'};
 }
@@ -87,33 +134,41 @@ const waitFor=async get=>{
  return null;
 };
 async function readLists(config){
- const start=roomInfo(config),prior=typeTabs().find(t=>t.getAttribute('aria-selected')==='true');
- if(start.view==='live'&&!start.paused)return {ok:false,message:'Stay on Live Draft during a turn. To reread lists, first open Preferred Shifts yourself.'};
- const valid=()=>matchingDraft(config)&&(start.view!=='live'||roomInfo(config).paused);
- const reply={ok:false,message:'Could not read all lists. Open Preferred Shifts → Choose Shifts and try again.'};
+ const start=roomInfo(config),prior=typeTabs().find(selectedTab);
+ const stopped={ok:false,message:'List navigation stopped. During the draft, open a saved list yourself to update it.'};
+ const valid=()=>matchingDraft(config)&&roomInfo(config).paused&&!editing();
+ if(!valid())return stopped;
+ const reply={ok:false,message:'Incomplete rankings. Open Preferred Shifts → Choose Shifts and view each category. Last complete lists retained.'};
  try{
- if(!valid()||/Saving your list/i.test(document.body.innerText))return reply;
  if(start.view==='live')section('Preferred Shifts')?.click();
- if(!await waitFor(()=>typeTabs().length===3))return reply;
+ const picker=await waitFor(()=>!valid()||typeTabs().length===3||
+ [...document.querySelectorAll('button')].find(n=>schedVisible(n)&&/^(?:1\.?\s*)?Choose Shifts$/i.test(clean(n.innerText))));
+ if(!valid())return stopped;
+ if(picker?.click)picker.click();
+ if(!await waitFor(()=>!valid()||typeTabs().length===3))return reply;
+ if(!valid())return stopped;
  const report=scan(config);if(!report.room)return reply;
- for(const kind of ['us','neuro','day']){
- if(!valid())return reply;
+ for(const kind of categories){
+ if(!valid())return stopped;
  const tab=typeTabs().find(t=>tabType(t)===kind);
  if(!tab)return reply;
- if(tab.getAttribute('aria-selected')!=='true')tab.click();
+ if(!selectedTab(tab))tab.click();
  const next=await waitFor(()=>{
- const r=scan(config);return r.lists?.[kind]&&([...Object.keys(r.facts),...r.lists[kind].map(d=>kind+'|'+d)].some(id=>id.startsWith(kind+'|')))&&r;
+ if(!valid())return stopped;
+ const r=scan(config);return r.lists?.[kind]&&r;
  });
+ if(!valid()||next===stopped)return stopped;
  if(!next)return reply;
- Object.assign(report.facts,next.facts);Object.assign(report.lists,next.lists);
+ Object.assign(report.facts,next.facts);report.lists[kind]=next.lists[kind];
  }
- if(!valid())return reply;
+ if(!valid())return stopped;
+ if(report.session.rankedTotal!=null&&Object.values(report.lists).flat().length!==report.session.rankedTotal)return reply;
  if(start.view==='live')report.session={...report.session,...start};
  return {ok:true,report};
  }finally{
- if(matchingDraft(config)){
+ if(valid()){
  if(start.view==='live')section('Live Draft')?.click();
- else if(prior)typeTabs().find(t=>tabType(t)===tabType(prior)&&t.getAttribute('aria-selected')!=='true')?.click();
+ else if(prior)typeTabs().find(t=>tabType(t)===tabType(prior)&&!selectedTab(t))?.click();
  }
  }
 }
@@ -159,7 +214,7 @@ if(typeof chrome!=='undefined'&&chrome.runtime?.onMessage){
  if(m?.type==='sched-show'){showDatedShift(m.config||config||{},m).then(reply,()=>reply({ok:false,message:'Could not locate the shift.'}));return true}
  });
  chrome.runtime.sendMessage({type:'config'}).then(c=>{config=c;if(!c)return;const queue=()=>{if(!timer)timer=setTimeout(()=>{timer=null;report().catch(()=>{})},160)};
- new MutationObserver(queue).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','hidden','aria-hidden','aria-describedby','class']});
+ new MutationObserver(queue).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','hidden','aria-hidden','aria-describedby','aria-selected','aria-pressed','class']});
  document.addEventListener('visibilitychange',queue);document.addEventListener('change',queue);queue()}).catch(()=>{});
 }
 if(typeof module!=='undefined')module.exports={parseSlot,slotId,who};

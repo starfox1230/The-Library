@@ -7,7 +7,7 @@ export function schedState(p,s,session,assigned={}){
  for(const [id,r] of Object.entries(assigned)){
  if(board[id]?.status==='mine'&&!board[id].round)board[id]={...board[id],round:r};
  }
- const rank=Object.fromEntries(kinds.map(k=>[k,s.rank[k].filter(d=>!dateBlock(p,d)&&p.slots[k][d])]));
+ const rank=Object.fromEntries(kinds.map(k=>[k,(session?.lists?.[k]??s.rank[k]).filter(d=>!dateBlock(p,d)&&p.slots[k][d])]));
  return {...s,rank,round,board,session,seen};
 }
 export function siteChoices(p,s,k){
@@ -22,7 +22,7 @@ export function siteChoices(p,s,k){
 }
 export function phase(a){
  if(!a)return 'Waiting for draft';
- return a.paused?'Paused':a.view==='preferences'?'Preferences':a.mine?'Your turn':a.view==='live'?'Live Draft':'Check draft';
+ return a.paused?'Paused':a.mine?'Your turn':a.view==='preferences'?'Preferences':a.view==='live'?'Live Draft':'Check draft';
 }
 export async function schedCommand(action,kind,date){
  const r=await chrome.runtime.sendMessage({type:'sched-jump',action,kind,date});
@@ -48,11 +48,14 @@ export function bindSched(host){
  const auto=a?.auto===undefined?'Autodraft ?':a.auto?'Autodraft ON':'Autodraft OFF';
  line.textContent=[phase(a),a?.round&&'R'+a.round+'/'+a.rounds,a?.turn&&'Turn '+a.turn+'/'+a.turns,a?.slot&&'Slot '+a.slot,auto].filter(Boolean).join(' · ');
  root.dataset.mine=String(a?.mine===true);
- read.hidden=a?.view==='live'&&!a?.paused;
+ read.hidden=!a?.paused;
  const warnings=[];
  if(a?.confirmed!=null&&a.confirmed!==mine)warnings.push('Site: '+a.confirmed+' confirmed; '+mine+' identified here. Expand My Saved Picks.');
  const order=['us','neuro','day'],count=order.filter(k=>a?.lists?.[k]).length;
  const choices=order.map(k=>siteChoices(p,s,k));
+ const stale=order.filter(k=>a?.listCounts?.[k]!=null&&a.listCounts[k]!==a.lists?.[k]?.length);
+ const mismatch=a?.rankedTotal!=null&&a.rankedTotal!==choices.flat().length;
+ if(stale.length||mismatch)warnings.push('Last read differs from site'+(stale.length?' ('+stale.map(k=>names[k]).join(', ')+')':'')+'. '+(a.paused?'Read all lists.':'View saved lists between turns.'));
  const flagged=choices.flat().filter(x=>x.warning).length;
  if(a?.auto&&choices[2].filter(x=>!x.label).slice(0,2).filter(x=>p.holidays.includes(x.date)).length===2)
  warnings.push('Both top US AM dates are holidays. Check the one-day rule before Autodraft.');

@@ -83,7 +83,7 @@ function draw(){pickReview.render(source==='sheets');drawSupply();const state=re
  const groups=roundPlan(p,state,plans[source],1).rounds[0].groups;
  for(const k of kinds){const a=tag('article',''),n=groups[k].filter(x=>x.mode==='confirmed').length;a.append(tag('h3',names[k]+(!isSheets||feed?.activeTurn||n?' · '+n+'/2':'')));const rec=groups[k].filter(x=>x.mode==='suggested'||x.mode==='pinned');for(const x of rec)a.append(row(k,x.date,x.mode==='pinned'?'Pinned':'',''));if(!rec.length)a.append(tag('p',n>=2?'Category filled this turn.':'No eligible ranked option. Review other dates below.'));$('best').append(a)}
  drawLedger(state);
- const k=$('kind').value,f=$('filter').value,ds=f==='rank'?state.rank[k]:Object.keys(p.slots[k]).filter(d=>!dateBlock(p,d)&&!s.rank[k].includes(d)&&!marks[key(k,d)]).sort();$('rows').replaceChildren(...ds.map(d=>row(k,d,'',f)));$('rule').value=state.rule;$('soccer').value=s.soccer;
+ const k=$('kind').value,f=$('filter').value,ds=f==='rank'?(isSheets?state.rank[k]:s.rank[k].filter(d=>!dateBlock(p,d)&&p.slots[k][d])):Object.keys(p.slots[k]).filter(d=>!dateBlock(p,d)&&!s.rank[k].includes(d)&&!marks[key(k,d)]).sort();$('rows').replaceChildren(...ds.map(d=>row(k,d,'',f)));$('rule').value=state.rule;$('soccer').value=s.soccer;
  for(const input of $('goals').querySelectorAll('input'))if(document.activeElement!==input)input.value=s.goals[input.dataset.month]}
 async function scan(force=false){if(busy||!p||source==='sheets'&&!force&&document.hidden)return;busy=true;try{
  if(source==='sheets'){await chrome.runtime.sendMessage({type:'refresh-sheet',force});return}

@@ -73,7 +73,7 @@ async function handle(m){
  const {board={},schedSession:old={}}=await chrome.storage.local.get(['board','schedSession']);let changed=false;
  const session={...old,...r.session,lists:{...old.lists,...r.lists},confirmed:r.confirmed??old.confirmed};
  if(r.session?.view==='live'&&!r.session.round){delete session.round;delete session.turn;delete session.mine}
- if(r.session?.view!=='live')session.mine=false;
+ if(r.session?.view!=='live')session.mine=!!r.session?.mine;
  // Old calendar scans treated some preference controls as unavailable.
  // A newly validated list retires only those legacy, anonymous observations.
  // It does not prove an opening or supersede live feed / named owners.
@@ -168,8 +168,11 @@ async function schedJump(p,m){
  const report=await send(tab,{type:'scan'});
  return report?.room===p.room?{ok:true,report}:{ok:false,message:'Could not read this draft.'};
  }
+ // Refresh must never pull focus away from a pick or another window.
+ if(m.action!=='lists'){
  await chrome.tabs.update(tab.id,{active:true});
  if(!local.some(t=>t.id===tab.id))await chrome.windows.update(tab.windowId,{focused:true});
+ }
  const result=await send(tab,{type:'sched-show',action:m.action,date:m.date,kind:m.kind});
  return result||{ok:false,message:'Refresh the Schedultary tab and try again.'};
  }catch(e){return {ok:false,message:e.message||'Could not open Schedultary.'}}
