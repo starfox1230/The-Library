@@ -71,7 +71,24 @@ const assert=require('node:assert/strict');
  assert.deepEqual((await read()).session.savedIds,complete.session.savedIds);
  await page.evaluate(()=>document.querySelector('details li').textContent='US Weekend, Sat Jun 19');
  assert.equal((await read()).session.savedIds,null,'duplicate dates are not a complete list');
- console.log('June weekend pick, other owner and collapsed saved picks passed.');
+ await page.setContent('<select><option>Example</option></select><h2 id="plan-round-example">Choose Your Preferred Shifts</h2>'+
+ '<button aria-label="US PM, Mon Jan 4, number 2 on your list."></button>'+
+ '<button aria-label="US PM, Tue Jan 5, Open. Night Float (Assignment Pending)"></button>'+
+ '<button aria-label="US PM, Wed Jan 6, Can’t. Overlaps Neuro Evening on Wed Jan 6."></button>'+
+ '<button aria-label="US PM, Thu Jan 7, Taken."></button><button disabled aria-label="US PM, Fri Jan 8, Open."></button>');
+ const inventory=(await read()).inventory.us;
+ assert.equal(inventory['us|2027-01-04'].rank,2);
+ assert.equal(inventory['us|2027-01-05'].flag,'Check nights');
+ for(const n of [6,7,8])assert.equal(inventory['us|2027-01-0'+n],null);
+ const results=async list=>{
+ await page.setContent('<select><option>Example</option></select><h2 id="plan-round-example">Draft Complete · Published</h2><div>Still Open ('+list+'. They go first come once results are out.</div>');
+ return (await read()).publishedOpen;
+ };
+ assert.deepEqual(await results('3) US PM, Fri Jan 8, US Weekend, Sat Jan 9, Neuro Evening, Tue Jan 12'),['us|2027-01-08','day|2027-01-09','neuro|2027-01-12']);
+ assert.deepEqual(await results('0)'),[]);
+ assert.equal(await results('2) US PM, Fri Jan 8'),null);
+ assert.equal(await results('2) US PM, Fri Jan 8, US PM, Fri Jan 8'),null);
+ console.log('Published results, June weekend pick, other owner and collapsed saved picks passed.');
  console.log('136 ranks, ownership, missing rows, saved order, unsaved edits and turn interrupt passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

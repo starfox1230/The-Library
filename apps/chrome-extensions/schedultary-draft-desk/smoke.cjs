@@ -226,6 +226,47 @@ await room.evaluate(()=>document.querySelector('#live').insertAdjacentHTML('befo
 const found=await cal.evaluate(()=>chrome.runtime.sendMessage({type:'sched-jump',kind:'us',date:'2027-01-05'}));
 assert.equal(found.ok,true);assert(await room.locator('#find[data-draft-desk-focused]').count());
 assert.equal(await room.locator('body').getAttribute('data-picked'),null);
+ // Simulate the full preference calendar and a later feed-only pick.
+ await room.bringToFront();
+ await room.evaluate(()=>{document.querySelector('#live').hidden=true;document.querySelector('#pref').hidden=false;
+ document.querySelector('#dated').setAttribute('aria-label','US PM, Tue Jan 5, Open.');
+ document.querySelector('#pref').insertAdjacentHTML('beforeend','<button aria-label="US PM, Wed Jan 6, number 1 on your list."></button><button aria-label="US Weekend, Sun Jan 3, Open."></button><button aria-label="Neuro Evening, Thu Jan 7, Taken."></button>')});
+ const remainingTitle='#remaining summary strong';
+ for(const view of [cal,page])await view.locator(remainingTitle).filter({hasText:'3 open · 1 fit · 1 ranked'}).waitFor({timeout:6000}).catch(async e=>{
+ console.log(await view.locator('#remaining summary').innerText(),await view.locator('#remaining ul').textContent(),
+ await sw.evaluate(async()=>{const {schedSession,board}=await chrome.storage.local.get(['schedSession','board']);return [schedSession.supply,board['neuro|2027-01-05'],board['us|2027-01-06']]}));
+ throw e;
+ });
+ await cal.locator('#remaining summary').click();
+ await cal.locator('#remaining button').filter({hasText:'All open'}).click();
+ assert.match(await cal.locator('#remaining ul').innerText(),/Sunday/);
+ await room.evaluate(()=>{document.querySelector('#live').hidden=false;document.querySelector('#pref').hidden=true;
+ document.querySelector('ul').innerHTML='<li>Turn 7Another User took US PM, Wed Jan 6</li>'});
+ await cal.locator(remainingTitle).filter({hasText:'2 open · 0 fit · 0 ranked'}).waitFor({timeout:6000});
+ assert.equal(await cal.locator('#remaining li').count(),2);
+ assert.equal(await room.locator('body').getAttribute('data-picked'),null);
+ console.log('Pinned remaining counts, live claim removal, calendar and sidebar passed.');
+ await room.bringToFront();
+ await room.evaluate(()=>{
+ document.querySelector('#live').hidden=true;
+ document.querySelector('#status').textContent='Draft Complete · Published';
+ document.body.insertAdjacentHTML('beforeend','<div id="results">Still Open (2) US PM, Wed Jan 6, US Weekend, Sun Jan 3. They go first come once results are out.</div>');
+ });
+ await cal.locator(remainingTitle).filter({hasText:'2 open · 1 fit'}).waitFor({timeout:6000});
+ const [review]=await Promise.all([ctx.waitForEvent('page'),cal.locator('#remaining a').click()]);
+ await review.locator('.cell b.fit').waitFor({timeout:6000});
+ assert.equal(await review.locator('#months section').count(),6);
+ await review.locator('nav .fit').click();
+ assert.equal(await review.locator('button.cell').count(),1);
+ await review.locator('button.cell').click();
+ assert.match(await review.locator('dialog').innerText(),/US PM/);
+ await review.keyboard.press('Escape');
+ await room.bringToFront();
+ await room.evaluate(()=>document.querySelector('#results').textContent='Still Open (0).');
+ await review.locator('#metrics .fit strong').filter({hasText:'0 fits'}).waitFor({timeout:6000});
+ assert.equal(await review.locator('button.cell').count(),0);
+ await review.close();
+ console.log('Published calendar, Sunday exclusion, detail dialog and live sellout passed.');
 await room.close();
 console.log('Paused list read, Autodraft, return to live, clock, feed and no-submit targeting passed.');
 if(process.env.DRAFT_DESK_LIVE_SHEETS==='1'){

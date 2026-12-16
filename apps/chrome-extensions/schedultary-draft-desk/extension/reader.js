@@ -6,7 +6,27 @@ function slotId(text,year){
  const dates=[...text.matchAll(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})(?:,\s*(20\d{2}))?\b/gi)].map(m=>(m[3]||year)+'-'+String(months.indexOf(m[1].toLowerCase())+1).padStart(2,'0')+'-'+m[2].padStart(2,'0'));
  return new Set(types).size===1&&new Set(dates).size===1?types[0]+'|'+dates[0]:null;
 }
-function parseSlot(label,year){const id=slotId(label,year),m=label.match(/,\s*(Open|Taken|Can['’]t|Yours|Your pick|Assigned|Drafted|Picked)\b/i);return id&&m?[id,/^open$/i.test(m[1])?'open':'unavailable']:null}
+// Results replace the draft grids with one counted, comma-separated list.
+// Reject incomplete renders rather than treating missing entries as claimed.
+function resultOpen(body,year){
+ const header=body.match(/\bStill Open\s*\(\s*(\d+)\s*\)\s*:?\s*/i);
+ if(!header)return null;
+ const list=body.slice(header.index+header[0].length).split('.')[0].trim();
+ if(+header[1]===0)return /^(US |Neuro )/i.test(list)?null:[];
+ const ids=list.split(/,\s*(?=(?:US PM|Neuro Evening|US Weekend),)/i).map(label=>{
+ const m=label.match(/^(US PM|Neuro Evening|US Weekend),\s*(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+[a-z]{3}\s+\d{1,2}$/i);
+ const id=m&&slotId(label,year),date=new Date(id?.split('|')[1]+'T12:00Z');
+ if(!id||!Number.isFinite(+date)||!id.endsWith(date.toISOString().slice(0,10))||date.toUTCString().slice(0,3)!==m[2])return null;
+ return id;
+ });
+ return !ids.includes(null)&&ids.length===+header[1]&&new Set(ids).size===ids.length?ids:null;
+}
+function parseSlot(label,year){
+ const m=label.match(/,\s*(Open|Taken|Can['’]t|Yours|Your pick|Assigned|Drafted|Picked)\b/i);
+ // An overlap explanation may mention a second type/date after the status.
+ const id=m&&slotId(label.slice(0,m.index),year);
+ return id?[id,/^open$/i.test(m[1])?'open':'unavailable']:null;
+}
 function who(text,owner,feed=false){
  const words=v=>' '+clean(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
  const me=owner&&words(text.replace(/^Turn\s*\d+\s*/i,'')).includes(words(owner));
@@ -94,7 +114,14 @@ function scan(config={}){
  const room=matchingDraft(config);if(!room)return {info:'No matching draft in view.'};
  const year=config.year||(/round-r4-six-month-20261121$/.test(room)?'2027':null);
  if(!year)return {info:'Draft year not configured.'};
- const seen={},facts={},visible=schedVisible,info=roomInfo(config),ranked=[],personal=[];
+ const seen={},facts={},visible=schedVisible,info=roomInfo(config),ranked=[],personal=[],inventory={};
+ // Only dated calendar controls establish supply, never list rows or plan dates.
+ const record=(id,label,n,rank)=>{
+ const k=id.split('|')[0],group=inventory[k]??={};
+ const disabled=n.matches(':disabled,[aria-disabled=true]');
+ const flag=/\bNight Float\b/i.test(label)?'Check nights':/\bJeopardy\b/i.test(label)?'Jeopardy':null;
+ group[id]=rank===null||disabled?null:{rank,flag};
+ };
  const put=(id,status,source,text)=>{facts[id]={status,source,round:Number(text.match(/\bround\s*#?\s*(\d+)\b/i)?.[1])||null}};
  const feed=document.getElementById('draft-feed');
  if(feed){const root=/^H[1-6]$/.test(feed.tagName)?feed.parentElement:feed;
@@ -121,8 +148,9 @@ function scan(config={}){
  for(const n of document.querySelectorAll('button,[role=checkbox],input[type=checkbox],[role=button]')){
  if(!visible(n))continue;const label=clean(n.getAttribute('aria-label')||Array.from(n.labels||[]).map(l=>l.innerText).join(' ')||n.title||'');
  const rank=label.match(/,\s*number\s+(\d+)\s+on your list\b/i);
- if(rank){const id=slotId(label,year);if(id)ranked.push({id,rank:+rank[1]});continue}
+ if(rank){const id=slotId(label,year);if(id){ranked.push({id,rank:+rank[1]});record(id,label,n,+rank[1])}continue}
  const pair=parseSlot(label,year);if(!pair)continue;const [id,availability]=pair;seen[id]=availability;
+ record(id,label,n,availability==='open'?0:null);
  const tx=clean([label,n.title,n.innerText,...(n.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean).map(x=>document.getElementById(x)?.innerText)].join(' '));
  const st=who(tx,config.ownerName);if(!facts[id]||facts[id].status==='unavailable'||st==='mine')put(id,st||availability,'calendar',tx);
  }
@@ -136,7 +164,16 @@ function scan(config={}){
  info.savedIds=confirmed&&personal.length===1&&personal[0].length===Number(confirmed[1])?personal[0]:null;
  const gross=clean(document.body.innerText).match(/Before Tax\s*\$\s*([\d,]+(?:\.\d{1,2})?)/i);
  info.gross=gross?Number(gross[1].replaceAll(',','')):null;
- return {room,seen,facts,lists,session:info,confirmed:confirmed?Number(confirmed[1]):null,info:Object.keys(facts).length+' dated shift labels / picks'};
+ const body=clean(document.body.innerText);
+ info.published=/\bDraft Complete\s*·?\s*Published\b/i.test(body);
+ let publishedOpen=null;
+ if(info.published){
+ Object.assign(info,{view:'results',mine:false,paused:false});
+ publishedOpen=resultOpen(body,year);
+ if(publishedOpen?.some(id=>facts[id]?.status==='mine'))publishedOpen=null;
+ for(const id of publishedOpen||[])put(id,'open','published results','');
+ }
+ return {room,seen,facts,lists,inventory,publishedOpen,session:info,confirmed:confirmed?Number(confirmed[1]):null,info:Object.keys(facts).length+' dated shift labels / picks'};
 }
 const schedVisible=n=>!!n?.getClientRects().length&&!n.closest('[hidden],[aria-hidden="true"]');
 const waitFor=async get=>{
@@ -169,7 +206,7 @@ async function readLists(config){
  });
  if(!valid()||next===stopped)return stopped;
  if(!next)return reply;
- Object.assign(report.facts,next.facts);report.lists[kind]=next.lists[kind];
+ Object.assign(report.facts,next.facts);Object.assign(report.inventory,next.inventory);report.lists[kind]=next.lists[kind];
  }
  if(!valid())return stopped;
  if(report.session.rankedTotal!=null&&Object.values(report.lists).flat().length!==report.session.rankedTotal)return reply;
@@ -217,14 +254,21 @@ async function showDatedShift(config,{kind,date,action}){
  return {ok:true,message:roomInfo(config).view==='preferences'?'Preference highlighted only. Use Live Draft to pick.':'Shift highlighted. Verify it in Schedultary; no pick made.'};
 }
 if(typeof chrome!=='undefined'&&chrome.runtime?.onMessage){
- let config,last='',timer;const report=async()=>{if(!config)return;const r=scan(config),sig=JSON.stringify(r);if(sig!==last){await chrome.runtime.sendMessage({type:'observed',report:r});last=sig}};
+ let config,last='',timer;const report=async()=>{
+ if(!config)return;
+ const r=scan(config);
+ // An inactive preferences tab can lag the live board by several picks.
+ if(document.hidden&&['preferences','results'].includes(r.session?.view)){last='';return}
+ const sig=JSON.stringify(r);
+ if(sig!==last){await chrome.runtime.sendMessage({type:'observed',report:r});last=sig}
+ };
  chrome.runtime.onMessage.addListener((m,s,reply)=>{
  if(m?.type==='scan')reply(scan(m.config||config||{}));
  if(m?.type==='sched-find')reply(!!matchingDraft(m.config||config||{}));
  if(m?.type==='sched-show'){showDatedShift(m.config||config||{},m).then(reply,()=>reply({ok:false,message:'Could not locate the shift.'}));return true}
  });
  chrome.runtime.sendMessage({type:'config'}).then(c=>{config=c;if(!c)return;const queue=()=>{if(!timer)timer=setTimeout(()=>{timer=null;report().catch(()=>{})},160)};
- new MutationObserver(queue).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','hidden','open','aria-hidden','aria-describedby','aria-selected','aria-pressed','class']});
+ new MutationObserver(queue).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','hidden','open','aria-hidden','aria-describedby','aria-selected','aria-pressed','disabled','aria-disabled','class']});
  document.addEventListener('visibilitychange',queue);document.addEventListener('change',queue);queue()}).catch(()=>{});
 }
 if(typeof module!=='undefined')module.exports={parseSlot,slotId,who};

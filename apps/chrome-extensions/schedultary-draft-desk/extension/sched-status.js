@@ -1,4 +1,5 @@
 import {dateBlock,kinds,key,names,ownership,sameDayConflict,monthly} from './engine.js';
+import {bindRemaining} from './remaining-ui.js';
 
 // Eligibility is not a pay table. A confirmed exception still earns the
 // ordinary (or holiday) rate when that class has one unambiguous plan rate.
@@ -42,6 +43,7 @@ export function siteChoices(p,s,k){
 }
 export function phase(a){
  if(!a)return 'Waiting for draft';
+ if(a.published)return 'Published';
  return a.paused?'Paused':a.mine?'Your turn':a.view==='preferences'?'Preferences':a.view==='live'?'Live Draft':'Check draft';
 }
 export async function schedCommand(action,kind,date){
@@ -51,6 +53,7 @@ export async function schedCommand(action,kind,date){
 }
 const el=(tag,t='')=>{const n=document.createElement(tag);n.textContent=t;return n};
 export function bindSched(host){
+ const remaining=window.parent===window?bindRemaining():null;
  const root=el('div'),bar=el('div'),line=el('strong'),alert=el('small'),note=el('small'),lists=el('details'),summary=el('summary'),body=el('div');
  root.className='sched-strip';bar.className='sched-bar';note.role='status';alert.className='sched-alert';
  const button=(label,action,k,d)=>{
@@ -63,6 +66,7 @@ export function bindSched(host){
  bar.append(line,button('Live Draft','live'),read,button('Check now','check'));
  lists.append(summary,body);root.append(bar,alert,lists,note);host.after(root);
  return (p,s,visible)=>{
+ remaining?.(p,s,visible);
  root.hidden=!visible;if(!visible)return;
  const a=s.session,marks=ownership(s),mine=Object.values(marks).filter(x=>x.status==='mine').length;
  const auto=a?.auto===undefined?'Autodraft ?':a.auto?'Autodraft ON':'Autodraft OFF';
@@ -74,6 +78,12 @@ export function bindSched(host){
  if(a?.gross!=null&&a.confirmed===mine){
  const estimate=Object.values(monthly(p,s,marks)).reduce((a,b)=>a+b,0);
  if(Math.abs(estimate-a.gross)>.005)warnings.push('Pay mismatch: Schedultary $'+a.gross.toLocaleString()+' vs. local $'+estimate.toLocaleString()+'. Check saved picks and rates.');
+ }
+ lists.hidden=!!a?.published;
+ if(a?.published){
+ line.textContent='Published · '+mine+' assigned';
+ alert.textContent=warnings.join(' ');
+ return;
  }
  const order=['us','neuro','day'],count=order.filter(k=>a?.lists?.[k]).length;
  const choices=order.map(k=>siteChoices(p,s,k));

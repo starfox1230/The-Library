@@ -2,6 +2,7 @@ import {sheetConfig,csvUrl,parseTab,sheetFailure,sheetShiftTarget,sheetCheckDela
 import {holidayRuleFor,names,kinds} from './engine.js';
 import {revisedDesk} from './rank-update.js';
 import {readDraftTab} from './reconnect.js';
+import {mergeSupply} from './remaining.js';
 
 import {getFileToken,googleSheetClient,verifiedApply} from './turn-write.js';
 
@@ -73,6 +74,14 @@ async function handle(m){
  const r=m.report;if(r?.room!==p.room||!r.facts)return false;
  const {board={},schedSession:old={}}=await chrome.storage.local.get(['board','schedSession']);let changed=false;
  const session={...old,...r.session,lists:{...old.lists,...r.lists},confirmed:r.confirmed??old.confirmed};
+ session.supply=mergeSupply(old.supply,r);
+ if(session.published){
+ for(const k of ['round','rounds','turn','turns','slot','auto'])delete session[k];
+ const open=new Set(r.publishedOpen||[]);
+ for(const [id,f] of Object.entries(board)){
+ if(f.status==='open'&&!open.has(id)){delete board[id];changed=true}
+ }
+ }
  if(r.session?.view==='live'&&!r.session.round){delete session.round;delete session.turn;delete session.mine}
  if(r.session?.view!=='live')session.mine=!!r.session?.mine;
  // Old calendar scans treated some preference controls as unavailable.
