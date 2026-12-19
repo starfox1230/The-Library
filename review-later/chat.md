@@ -44,37 +44,7 @@ Be flexible if the conversation reveals another useful category or task.
 
 # Anki Speed Streak — Review Later
 
-Updated: 2026-12-19 07:44 Central Standard Time
-Cards: 1
+Updated: 2026-12-19 12:36 Central Standard Time
+Cards: 0
 
-## Card 1
-
-Deck: Saved Cards
-Flagged: 2026-12-19T01:04:53-06:00
-Last seen: 2026-12-19T01:04:53-06:00
-Card ID: 1792431409751
-Note ID: 1792431409750
-
-Question:
-00:12
-
-What is the most likely diagnosis?
-
-[...]
-
-1/2
-
-Answer:
-00:12
-
-What is the most likely diagnosis?
-
-Ganglion cyst
-
-1/2
-
-The cystlike T2-bright lesion has a thin enhancing rim without internal solid enhancement.
-
-Wu and Hochman. Radiology 2009, Figure 3, PDF page 6.
-
-Open source PDF
+No currently blue cards were seen in this period.
