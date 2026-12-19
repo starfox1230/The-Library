@@ -8,6 +8,24 @@ const { pathToFileURL } = require("node:url");
 (async () => {
   const browser = await chromium.launch({ channel: "msedge", headless: true });
   try {
+    // The native handle follows the production CSS, without the demo's inset override.
+    const pane = await browser.newPage({ viewport: { width: 358, height: 780 } });
+    await pane.setContent('<style>body{margin:0;height:100vh;position:relative}</style><body></body>');
+    await pane.evaluate(() => { window.pycmd = () => {}; });
+    await pane.addStyleTag({ path: path.join(__dirname, "../web/overlay.css") });
+    await pane.addScriptTag({ path: path.join(__dirname, "../web/overlay.js") });
+    for (const theme of ["light", "midnight", "cardmatch"]) {
+      await pane.evaluate(appearanceMode => window.SpeedStreak.receiveState({
+        enabled:true, visualsEnabled:true, appearanceMode, displayMode:"inline",
+        visualMode:"number_only", streak:12, phase:"question", eventNonce:1,
+      }), theme);
+      const box = await pane.locator("#speed-streak-sidebar").boundingBox();
+      const tab = await pane.locator("#acgCollapseTab").boundingBox();
+      assert.equal(box.x, 12);
+      assert.equal(358 - box.x - box.width, 12);
+      assert.ok(tab.y >= 780 - 134 && tab.y + tab.height <= 780 - 87);
+    }
+    await pane.close();
     const page = await browser.newPage({ viewport: { width: 420, height: 780 } });
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));

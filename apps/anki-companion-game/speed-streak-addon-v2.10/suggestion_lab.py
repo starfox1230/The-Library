@@ -70,7 +70,7 @@ IDEAS = (
         "Minimize, flip and answer several cards, then restore it. Verify its location and review focus.", False),
     Suggestion("width", "Resize the inline pane", "AnkiWeb · Mar 23",
         "The expanded default is 316 px. Use either side.",
-        "Drag the divider. The pane fits its contents and offers temporary zoom and reset controls.",
+        "Drag the edge facing the card or the gap beside it. The pane fits its contents and offers temporary zoom and reset controls.",
         "Try a narrow and wide pane, switch sides and test Reset. Check all visuals and the card text."),
     Suggestion("move_flag", "Review Later deck moves", "AnkiWeb · Mar 24",
         "Practice collection only. Normal flagging does not move cards. Deck changes can affect which scheduling options apply.",

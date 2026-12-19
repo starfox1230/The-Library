@@ -1,6 +1,6 @@
 # 2.10 release checks
 
-Build `2.10.0`. Use the Suggestion Lab for individual feedback trials.
+Build `2.10.1`. Use the Suggestion Lab for individual feedback trials.
 
 ## Install and preserve existing data
 
@@ -10,6 +10,10 @@ Build `2.10.0`. Use the Suggestion Lab for individual feedback trials.
 3. Confirm your existing timers, shortcuts, sounds, flags, records and custom colors
    survived. Check both an existing Anki profile and a fresh profile if available.
 4. After the following tests, close and reopen Anki and verify every new setting persists.
+
+## Inline resizing
+
+Enable resizing in Visuals → Pane and colors. At both left and right positions, drag from the visible rounded panel border, then from the gap. The highlight should track the border at narrow and wide zoom levels. Check the collapse tab, popup, double-click reset, and regular card scrolling. Disable resizing and confirm the handle disappears.
 
 ## Timer appearance — Settings → Visuals → Timer appearance
 

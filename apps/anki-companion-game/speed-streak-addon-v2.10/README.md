@@ -1,4 +1,4 @@
-# Speed Streak 2.10.0 · Private testing build
+# Speed Streak 2.10.1 · Private testing build
 
 ## Start safely on Windows
 
@@ -19,7 +19,7 @@ Under **Speed Streak → Suggestion Lab**, select a request for its instructions
 | --- | --- |
 | [Gameplay](tests/light-210/scoring.png) → [Review controls](tests/light-210/review-controls.png) | Choose Classic Points or Time Boost first. Enable the buttons, pause and tap a flag. Selected buttons fill with color. |
 | [Timers → General Timers](tests/light-210/run-options.png) | Leave early, finish a deck and restart Anki separately. Each has its own switch. The new options start off. |
-| [Visuals → Pane and colors](tests/light-210/pane-colors.png) | Set one color, rate Hard and Easy, then turn it off to restore your saved palette. Enable resizing and drag either inner edge. Double-click to reset. |
+| [Visuals → Pane and colors](tests/light-210/pane-colors.png) | Set one color, rate Hard and Easy, then turn it off to restore your saved palette. Enable resizing and drag the visible edge facing the review card or the gap beside it. Double-click to reset. |
 | [Visuals → Timer Appearance](tests/light-210/timer-options.png) | Try the hourglass and the two alternate top bars. Standard countdown remains the default. |
 | [Suggestion Lab](tests/light-210/lab.png) | Compare options and try the last five seconds of the bank on a timed card. |
 | Compatibility Window | Minimize it, review a few cards and restore from the Windows taskbar. If an inline panel interferes with AMBOSS or AnkiHub, try this window. |

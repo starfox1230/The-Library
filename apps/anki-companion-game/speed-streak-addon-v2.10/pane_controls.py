@@ -1,5 +1,6 @@
-"""A narrow Qt divider outside both webviews. Never intercept card scrolling."""
-from aqt.qt import QHBoxLayout, QLabel, QPushButton, Qt, QTimer, QWidget
+"""Inline resize target spanning the gap and the visible sidebar border."""
+from aqt.qt import (QColor, QEvent, QHBoxLayout, QLabel, QPainter, QPushButton,
+                    QRegion, Qt, QTimer, QWidget)
 
 
 class PaneDivider(QWidget):
@@ -7,11 +8,21 @@ class PaneDivider(QWidget):
         super().__init__(host)
         self.owner = owner
         self.drag = None
-        self.setFixedWidth(6)
+        # Only the original 6 px gap participates in the layout. The handle
+        # floats above it and the pane margin, never above the review card.
+        self.gap = QWidget(host)
+        self.gap.setFixedWidth(6)
+        self.gap.hide()
+        self.hide()
+        self.gap.installEventFilter(self)
+        self._zoom = 1.0
+        self._side = None
+        self._edge = 0
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setCursor(Qt.CursorShape.SizeHorCursor)
         self.setToolTip("Drag to resize · Double-click to reset · Ctrl + wheel to zoom the pane")
         self.setObjectName("speedStreakDivider")
-        self.setStyleSheet("#speedStreakDivider:hover { background:#548dd0; border-radius:3px }")
         self.popup = QWidget(host)
         self.popup.setObjectName("paneAdjustments")
         row = QHBoxLayout(self.popup)
@@ -28,6 +39,56 @@ class PaneDivider(QWidget):
         self.dismiss.setSingleShot(True)
         self.dismiss.timeout.connect(self.hide_if_idle)
         self.popup.hide()
+
+    def sync(self, enabled, zoom=1.0):
+        if enabled and not self.isHidden() and self._side == self.owner.inline_side and self._zoom == zoom:
+            return
+        self._zoom = zoom
+        self.gap.setVisible(enabled)
+        if not enabled:
+            self.drag = None
+            self.hide()
+            self.popup.hide()
+            return
+        self._align()
+        self.show()
+
+    def eventFilter(self, watched, event):
+        if watched is self.gap and event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show):
+            self._align()
+        return False
+
+    def _align(self):
+        # web/overlay.css uses a 12 CSS pixel inset for inline viewports
+        # (under 900px). Qt widget coordinates already account for display DPI.
+        self._side = self.owner.inline_side
+        right = self._side == "right"
+        inset = round(12 * self._zoom)
+        inside = round(6 * self._zoom)
+        overlap = inset + inside
+        gap = self.gap.geometry()
+        width = gap.width() + overlap
+        self.setGeometry(gap.x() if right else gap.x() - overlap, gap.y(), width, gap.height())
+        self._edge = width - inside if right else inside
+        mask = QRegion(self.rect())
+        if not right:
+            # The collapse tab hugs the right edge (bottom 78px, height 38px).
+            # Keep its full clickable area, including the border and hover shift.
+            mask -= QRegion(0, self.height() - round(134 * self._zoom),
+                            inside + 1, round(47 * self._zoom))
+        self.setMask(mask)
+        self.raise_()
+        if self.popup.isVisible():
+            self.popup.raise_()
+        self.update()
+
+    def paintEvent(self, event):
+        if self.underMouse() or self.drag:
+            margin = round(34 * self._zoom)
+            painter = QPainter(self)
+            painter.fillRect(self._edge - 1, margin, 3, max(0, self.height() - 2 * margin),
+                             QColor("#548dd0"))
+            painter.end()
 
     def hide_if_idle(self):
         if self.popup.underMouse() or self.drag:
@@ -91,5 +152,6 @@ class PaneDivider(QWidget):
     def mouseReleaseEvent(self, event):
         if self.drag:
             self.drag = None
+            self.update()
             self.owner.lab.configure("width_px", self.owner._sidebar_web.width())
             self.show_options()

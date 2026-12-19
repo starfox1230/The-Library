@@ -3933,11 +3933,11 @@ class ReviewerOverlayController:
 
         if self.inline_side == "right":
             layout.addWidget(review_web, 1)
-            layout.addWidget(self._pane_divider)
+            layout.addWidget(self._pane_divider.gap)
             layout.addWidget(sidebar_web, 0)
         else:
             layout.addWidget(sidebar_web, 0)
-            layout.addWidget(self._pane_divider)
+            layout.addWidget(self._pane_divider.gap)
             layout.addWidget(review_web, 1)
         host_layout.insertWidget(index, container, 1)
 
@@ -3957,15 +3957,15 @@ class ReviewerOverlayController:
         if layout.indexOf(self._sidebar_web) == (2 if self.inline_side == "right" else 0):
             return
         layout.removeWidget(self._sidebar_web)
-        layout.removeWidget(self._pane_divider)
+        layout.removeWidget(self._pane_divider.gap)
         layout.removeWidget(self._review_web)
         if self.inline_side == "right":
             layout.addWidget(self._review_web, 1)
-            layout.addWidget(self._pane_divider)
+            layout.addWidget(self._pane_divider.gap)
             layout.addWidget(self._sidebar_web, 0)
         else:
             layout.addWidget(self._sidebar_web, 0)
-            layout.addWidget(self._pane_divider)
+            layout.addWidget(self._pane_divider.gap)
             layout.addWidget(self._review_web, 1)
         self._sidebar_container.updateGeometry()
         self._sidebar_container.update()
@@ -4030,8 +4030,7 @@ class ReviewerOverlayController:
         else:
             self._sidebar_web.setFixedWidth(0)
             if self._sidebar_container is not None:
-                self._pane_divider.hide()
-                self._pane_divider.popup.hide()
+                self._pane_divider.sync(False)
         action = "add" if hidden else "remove"
         try:
             self._sidebar_web.eval(
@@ -5167,7 +5166,6 @@ class ReviewerOverlayController:
         resize = self.lab.active("width") and not self.engine.state.sidebar_collapsed
         if self._sidebar_container is None:
             return
-        self._pane_divider.setVisible(resize)
         zoom = 1.0
         if resize:
             # Protect the review column and keep at least 288 logical pixels
@@ -5177,7 +5175,7 @@ class ReviewerOverlayController:
             if float(self.lab.options.get("zoom", 1.0)) == 1.0 and width < 316:
                 zoom = width/316
         else:
-            self._pane_divider.popup.hide()
+            self._pane_divider.sync(False)
         if self._sidebar_web.width() != width or self._sidebar_web.minimumWidth() != width:
             self._sidebar_web.setFixedWidth(width)
         if resize and getattr(self, "_previous_sidebar_zoom", None) is None:
@@ -5189,6 +5187,8 @@ class ReviewerOverlayController:
             zoom, self._previous_sidebar_zoom = previous, None
         if abs(self._sidebar_web.zoomFactor() - zoom) > .001:
             self._sidebar_web.setZoomFactor(zoom)
+        if resize:
+            self._pane_divider.sync(True, self._sidebar_web.zoomFactor())
 
     def _push_card_timer_state(self, payload: str) -> None:
         if self._review_web is None:

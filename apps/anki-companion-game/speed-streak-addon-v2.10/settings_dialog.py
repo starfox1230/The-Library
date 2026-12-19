@@ -2920,7 +2920,7 @@ class SettingsDialog(QDialog):
         page_layouts["visuals"].addWidget(self._build_display_style_section(visuals_body))
         pane, layout = self._build_section_card(visuals_body, "Pane and colors", "timers", expanded=False, description="")
         self._review_option(pane, layout, "width", "Drag to resize the inline pane",
-                            "Drag its inner edge on either side. Double-click the divider to reset width and zoom.")
+                            "Drag the visible edge facing the card or the gap beside it. Double-click the divider to reset width and zoom.")
         self._review_option(pane, layout, "single_color", "One color for every rating",
                             "Use a single color for earned pieces. Individual rating colors stay saved.")
         self.single_color_button = QPushButton(pane)

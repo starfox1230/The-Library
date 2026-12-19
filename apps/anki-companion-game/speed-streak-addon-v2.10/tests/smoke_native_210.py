@@ -111,22 +111,61 @@ def check(temp):
     layout=QHBoxLayout(host)
     web=controller._sidebar_web=Web(host)
     grip=controller._pane_divider=pane.PaneDivider(host,controller)
+    layout.setContentsMargins(0,0,0,0)
+    layout.setSpacing(0)
+    review=controller._review_web=QWidget(host)
     layout.addWidget(web)
-    layout.addWidget(grip)
-    layout.addStretch()
+    layout.addWidget(grip.gap)
+    layout.addWidget(review,1)
     host.show()
     controller.display_mode="inline"
     grip.change(210,1)
     assert web.width()==210 and web.zoomFactor()<.7
     grip.reset()
     assert web.width()==316 and web.zoomFactor()==1
+    from aqt.qt import QPoint, Qt
+    from PyQt6.QtTest import QTest
+    for side in ("left","right"):
+        controller.inline_side=side
+        controller._apply_inline_side_position()
+        sign=1 if side=="left" else -1
+        for width, zoom in [(210,1),(358,1),(460,1.4),(316,1)]:
+            grip.change(width,zoom)
+            app.processEvents()
+            boundary=web.x()+(web.width() if side=="left" else 0)
+            edge=boundary-sign*round(12*web.zoomFactor())
+            y=web.height()//2
+            assert review.width()==host.width()-web.width()-6
+            for x in (boundary+3*sign,edge,edge-2*sign):
+                assert host.childAt(x,y) is grip,(side,width,x,grip.geometry())
+            assert host.childAt(boundary+7*sign,y) is review
+            assert host.childAt(edge-12*sign,y) is web
+            if side=="left":
+                tab_y=web.height()-round(110*web.zoomFactor())
+                assert host.childAt(edge-2,tab_y) is web
+            if width==316:
+                assert grip.width()==24
+                point=grip.mapFrom(host,QPoint(edge,y))
+                QTest.mousePress(grip,Qt.MouseButton.LeftButton,pos=point)
+                QTest.mouseMove(grip,point+QPoint(sign*42,0))
+                QTest.mouseRelease(grip,Qt.MouseButton.LeftButton,pos=point)
+                app.processEvents()
+                assert web.width()==358 and controller.lab.options["width_px"]==358
+                QTest.mouseDClick(grip,Qt.MouseButton.LeftButton,pos=point)
+                app.processEvents()
+                assert web.width()==316
+    controller.engine.state.sidebar_collapsed=True
+    controller._apply_sidebar_width()
+    assert not grip.isVisible() and not grip.gap.isVisible() and not grip.popup.isVisible()
+    controller.engine.state.sidebar_collapsed=False
+    print("Visible edge, drag, gap, collapse tab and reset passed on both sides",flush=True)
     controller.lab.configure("width", False)
     controller._apply_sidebar_width()
     web.setZoomFactor(.83)
     controller._apply_sidebar_width()
-    assert web.zoomFactor()==.83
+    assert web.zoomFactor()==.83 and not grip.isVisible()
     host.close()
-    controller._sidebar_web=controller._sidebar_container=None
+    controller._review_web=controller._sidebar_web=controller._sidebar_container=None
     from anki.collection import OpChanges
     moves = controller.moves
     controller.lab.configure("move_flag", True)
