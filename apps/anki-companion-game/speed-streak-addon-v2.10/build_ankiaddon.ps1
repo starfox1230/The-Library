@@ -129,4 +129,4 @@ Move-Item -Path $zipPath -Destination $output -Force
 Remove-Item -Path $staging -Recurse -Force
 
 Write-Host "Built package: $output"
-Write-Host "Private test build. Use install_to_anki.ps1 -Preview to keep your normal installation intact."
+Write-Host "Private test build. Close Anki and run install_to_anki.ps1 -DeveloperLab to update regular Anki."

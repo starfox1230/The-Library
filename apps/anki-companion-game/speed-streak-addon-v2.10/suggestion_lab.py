@@ -128,6 +128,9 @@ VERDICTS = ("Undecided", "Keep", "Skip")
 # Settings that are also available outside the private Lab. Keep them
 # per profile, separate from both votes and the old trial activation list.
 OPTIONS = {"single_color", "exit_reset", "deck_finish", "touch", "saved", "quiet", "bank", "width"}
+# The test build uses Session Pace as the default top bar. Private trials
+# (especially moving cards between decks) still require explicit activation.
+DEFAULT_ON = OPTIONS - {"bank"}
 EXCLUSIVE = {"saved", "bank", "race"}
 
 def _load(path):
@@ -157,8 +160,11 @@ class SuggestionLab:
             self.data = {k: old[k] for k in ("decisions", "pools", "deck_id") if k in old}
 
     def active(self, key):
-        return bool(self.options.get(key, False) if key in OPTIONS else
-                    self.authorized and key in self.data.get("trying", []))
+        if key not in OPTIONS:
+            return self.authorized and key in self.data.get("trying", [])
+        if key == "saved" and (self.active("bank") or self.active("race")):
+            return False
+        return bool(self.options.get(key, key in DEFAULT_ON))
 
     def reset_options(self):
         self.options.clear()

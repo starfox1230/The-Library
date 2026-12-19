@@ -1,15 +1,14 @@
-# Speed Streak 2.10.1 · Private testing build
+# Speed Streak 2.10.2 · Private testing build
 
-## Start safely on Windows
+## Update regular Anki on Windows
 
-With Anki closed, run these commands from this directory. Skip the first line if the preview has already been staged.
+Close Anki, run this from the build folder and open your regular Anki shortcut.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install_to_anki.ps1 -Preview
-& "$env:LOCALAPPDATA\Programs\Anki\anki.exe" -b "$env:LOCALAPPDATA\SpeedStreakPreview\2.10"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install_to_anki.ps1 -DeveloperLab
 ```
 
-The preview uses a separate Anki data directory, a fresh collection and its own settings. Keep it offline and use practice cards. Close the preview and open Anki normally to return to your regular profile. The normal installation stays on its existing version.
+This test build also enables resizing, single-color pieces and review buttons by default. Explicit choices stay saved. Only use `-Preview` if you specifically want a separate Anki data folder.
 
 ## What to try
 
@@ -18,9 +17,9 @@ Under **Speed Streak → Suggestion Lab**, select a request for its instructions
 | Settings | Quick check |
 | --- | --- |
 | [Gameplay](tests/light-210/scoring.png) → [Review controls](tests/light-210/review-controls.png) | Choose Classic Points or Time Boost first. Enable the buttons, pause and tap a flag. Selected buttons fill with color. |
-| [Timers → General Timers](tests/light-210/run-options.png) | Leave early, finish a deck and restart Anki separately. Each has its own switch. The new options start off. |
+| [Timers → General Timers](tests/light-210/run-options.png) | Leave early, finish a deck and restart Anki separately. Each has its own switch. Both new run-ending switches start on. |
 | [Visuals → Pane and colors](tests/light-210/pane-colors.png) | Set one color, rate Hard and Easy, then turn it off to restore your saved palette. Enable resizing and drag the visible edge facing the review card or the gap beside it. Double-click to reset. |
-| [Visuals → Timer Appearance](tests/light-210/timer-options.png) | Try the hourglass and the two alternate top bars. Standard countdown remains the default. |
+| [Visuals → Timer Appearance](tests/light-210/timer-options.png) | Try the hourglass and the two alternate top bars. Session Pace and Hourglass start on. |
 | [Suggestion Lab](tests/light-210/lab.png) | Compare options and try the last five seconds of the bank on a timed card. |
 | Compatibility Window | Minimize it, review a few cards and restore from the Windows taskbar. If an inline panel interferes with AMBOSS or AnkiHub, try this window. |
 
@@ -38,7 +37,7 @@ Open Visuals → Theme & Colors → Light. Orbital Rings is now Pulse Rings. The
 
 These are captures of the add-on in an Edge test harness and native Anki Qt dialogs with sample state. Use Node with Playwright and Edge to run `node tests/preview_210.cjs`. Run `tests/smoke_native_210.py --screenshots` with the Anki Python environment for the settings images.
 
-## Optional replacement and rollback
+## Replacement and rollback
 
 Only if you intend to **replace** your usual version, close Anki and run the first command below. To go back to 2.09.1, close Anki again and use the second command from this same directory. Each installation saves prior add-on folders under Anki2\addons-data\speed-streak-install-backups and carries forward settings and user files. Reinstalling does not roll back collection changes or run history.
 

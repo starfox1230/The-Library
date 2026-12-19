@@ -1,6 +1,6 @@
 # 2.10 release checks
 
-Build `2.10.1`. Use the Suggestion Lab for individual feedback trials.
+Build `2.10.2`. Use the Suggestion Lab for individual feedback trials.
 
 ## Install and preserve existing data
 
@@ -13,7 +13,7 @@ Build `2.10.1`. Use the Suggestion Lab for individual feedback trials.
 
 ## Inline resizing
 
-Enable resizing in Visuals → Pane and colors. At both left and right positions, drag from the visible rounded panel border, then from the gap. The highlight should track the border at narrow and wide zoom levels. Check the collapse tab, popup, double-click reset, and regular card scrolling. Disable resizing and confirm the handle disappears.
+Enable resizing in Visuals → Pane and colors. At both left and right positions, drag from the visible rounded panel border, then from the gap. At narrow and wide zoom levels, check for the resize cursor without a blue line or tooltip. The zoom popup still appears when dragging. Check the collapse tab, popup, double-click reset, and regular card scrolling. Disable resizing and confirm the handle disappears.
 
 ## Timer appearance — Settings → Visuals → Timer appearance
 

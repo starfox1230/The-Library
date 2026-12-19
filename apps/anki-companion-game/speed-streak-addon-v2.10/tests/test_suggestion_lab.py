@@ -160,3 +160,19 @@ class LabTests(TestCase):
             self.assertFalse(lab.active("bank"))
             self.assertEqual(lab.verdict("move_flag"), "Keep")
             self.assertEqual(old.read_text(), original)
+
+    def test_testing_defaults_preserve_explicit_choices(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lab = lab_module.SuggestionLab(root, True)
+            for key in ("saved","touch","width","single_color","exit_reset","deck_finish","quiet"):
+                self.assertTrue(lab.active(key))
+            for key in ("bank","race","move_flag","shuffle","penalty"):
+                self.assertFalse(lab.active(key))
+            lab.configure("touch", False)
+            lab.configure("saved", False)
+            reopened = lab_module.SuggestionLab(root, True)
+            self.assertFalse(reopened.active("touch"))
+            self.assertFalse(reopened.active("saved"))
+            reopened.reset_options()
+            self.assertTrue(reopened.active("saved"))

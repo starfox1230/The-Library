@@ -65,12 +65,9 @@ def check(temp):
             app.processEvents()
             if key:
                 assert dialog._review_options[key].isVisible(),key
-                if key=="single_color":
-                    dialog._review_options[key].click()
                 dialog.settings_scroll.ensureWidgetVisible(dialog._review_options[key],32,230)
             app.processEvents()
             assert dialog.grab().save(str(target / (name+".png")))
-        dialog._review_options["single_color"].click()
         preview = lab.SuggestionDialog(dialog,controller,"saved")
         preview.setAttribute(hidden)
         preview.show()
@@ -80,11 +77,10 @@ def check(temp):
         dialog.hide()
     for option in ('single_color','width','touch','exit_reset','deck_finish','quiet'):
         box = dialog._review_options[option]
-        assert not box.isChecked()
+        assert box.isChecked()
         box.click()
-        assert controller.lab.active(option)
-        box.click()
-    dialog.balance_style.setCurrentIndex(1)
+        assert not controller.lab.active(option)
+    assert dialog.balance_style.currentIndex()==1
     assert controller.engine.trial_saved
     dialog.balance_style.setCurrentIndex(2)
     assert controller.engine.trial_bank and not controller.engine.trial_saved
@@ -97,6 +93,9 @@ def check(temp):
             trials.try_box.click()
             assert controller.lab.active(trials.idea.key)
             trials.try_box.click()
+    controller.lab.reset_options()
+    trials.stop_trials()
+    assert not any(controller.lab.active(key) for key in lab.OPTIONS)
     controller.lab.configure("width", True)
     class Web(QWidget):
         factor=1.0
@@ -111,6 +110,7 @@ def check(temp):
     layout=QHBoxLayout(host)
     web=controller._sidebar_web=Web(host)
     grip=controller._pane_divider=pane.PaneDivider(host,controller)
+    assert not grip.toolTip()
     layout.setContentsMargins(0,0,0,0)
     layout.setSpacing(0)
     review=controller._review_web=QWidget(host)

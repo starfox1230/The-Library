@@ -1,5 +1,5 @@
 """Inline resize target spanning the gap and the visible sidebar border."""
-from aqt.qt import (QColor, QEvent, QHBoxLayout, QLabel, QPainter, QPushButton,
+from aqt.qt import (QEvent, QHBoxLayout, QLabel, QPushButton,
                     QRegion, Qt, QTimer, QWidget)
 
 
@@ -17,11 +17,8 @@ class PaneDivider(QWidget):
         self.gap.installEventFilter(self)
         self._zoom = 1.0
         self._side = None
-        self._edge = 0
-        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setCursor(Qt.CursorShape.SizeHorCursor)
-        self.setToolTip("Drag to resize · Double-click to reset · Ctrl + wheel to zoom the pane")
         self.setObjectName("speedStreakDivider")
         self.popup = QWidget(host)
         self.popup.setObjectName("paneAdjustments")
@@ -69,7 +66,6 @@ class PaneDivider(QWidget):
         gap = self.gap.geometry()
         width = gap.width() + overlap
         self.setGeometry(gap.x() if right else gap.x() - overlap, gap.y(), width, gap.height())
-        self._edge = width - inside if right else inside
         mask = QRegion(self.rect())
         if not right:
             # The collapse tab hugs the right edge (bottom 78px, height 38px).
@@ -80,15 +76,6 @@ class PaneDivider(QWidget):
         self.raise_()
         if self.popup.isVisible():
             self.popup.raise_()
-        self.update()
-
-    def paintEvent(self, event):
-        if self.underMouse() or self.drag:
-            margin = round(34 * self._zoom)
-            painter = QPainter(self)
-            painter.fillRect(self._edge - 1, margin, 3, max(0, self.height() - 2 * margin),
-                             QColor("#548dd0"))
-            painter.end()
 
     def hide_if_idle(self):
         if self.popup.underMouse() or self.drag:
@@ -152,6 +139,5 @@ class PaneDivider(QWidget):
     def mouseReleaseEvent(self, event):
         if self.drag:
             self.drag = None
-            self.update()
             self.owner.lab.configure("width_px", self.owner._sidebar_web.width())
             self.show_options()
