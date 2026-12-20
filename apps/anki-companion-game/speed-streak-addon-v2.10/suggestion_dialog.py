@@ -6,6 +6,30 @@ from aqt.qt import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDial
 from .suggestion_lab import IDEAS, VERDICTS, OPTIONS
 
 
+def show_history_check(parent, controller):
+    # No reviewer bridge or collection access. The comparison only receives
+    # the two production assets, a theme preference and its own synthetic data.
+    from aqt.qt import QWebEngineView
+    from .reviewer_overlay import _read_web_asset
+    dialog = QDialog(parent)
+    dialog.setWindowTitle("Speed Streak · 1,500-card check")
+    dialog.resize(468, 694)
+    dialog.setMinimumSize(392, 520)
+    layout = QVBoxLayout(dialog)
+    layout.setContentsMargins(0, 0, 0, 0)
+    view = QWebEngineView(dialog)
+    layout.addWidget(view)
+    light = controller.lab.active("light") or controller.engine.state.appearance_mode == "light"
+    page = _read_web_asset("web", "history_check.html")
+    page = page.replace("/*__OVERLAY_CSS__*/", _read_web_asset("web", "overlay.css"))
+    script = "window.initialLight=" + ("true" if light else "false") + ";" + _read_web_asset("web", "overlay.js")
+    view.setHtml(page.replace("/*__OVERLAY_JS__*/", script))
+    try:
+        dialog.exec()
+    finally:
+        dialog.deleteLater()
+
+
 class SuggestionDialog(QDialog):
     def __init__(self, parent, controller, initial=None):
         super().__init__(parent)
@@ -94,7 +118,11 @@ class SuggestionDialog(QDialog):
             widget.hide()
             widget.deleteLater()
         can_try = True
-        if idea.key == "single_color":
+        if idea.key == "full_history":
+            compare = QPushButton("Compare at 1,500 cards…")
+            compare.clicked.connect(lambda: show_history_check(self, self.controller))
+            self.option_layout.addWidget(compare)
+        elif idea.key == "single_color":
             from aqt.qt import QColorDialog, QColor
             color = QPushButton("Choose color   " + self.lab.options.get("color", "#397fc1").upper())
             def choose_color():

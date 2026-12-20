@@ -1,6 +1,6 @@
 # 2.10 release checks
 
-Build `2.10.2`. Use the Suggestion Lab for individual feedback trials.
+Build `2.10.3`. Use the Suggestion Lab for individual feedback trials.
 
 ## Install and preserve existing data
 
@@ -10,6 +10,10 @@ Build `2.10.2`. Use the Suggestion Lab for individual feedback trials.
 3. Confirm your existing timers, shortcuts, sounds, flags, records and custom colors
    survived. Check both an existing Anki profile and a fresh profile if available.
 4. After the following tests, close and reopen Anki and verify every new setting persists.
+
+## Long streak comparison
+
+Open the 1,500-card check from the main menu and the Lab. Compare both modes at 1,500, 1,501 and 1,600 in Fusion, Classic and Crystal. Switch colors and themes. Close the check and verify the real streak and records are unchanged. Enable Full history separately for real reviews. Check Undo across a completed group, pause, timeout and reset.
 
 ## Inline resizing
 

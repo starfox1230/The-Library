@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 WEB_DIR = ROOT / "web"
 OUTPUT = ROOT / "web_assets.py"
-ASSET_NAMES = ("overlay.css", "overlay.js", "card_timer.css", "card_timer.js", "audio_feedback.js")
+ASSET_NAMES = ("overlay.css", "overlay.js", "history_check.html", "card_timer.css", "card_timer.js", "audio_feedback.js")
 
 
 def main() -> None:

@@ -1,4 +1,4 @@
-# Speed Streak 2.10.2 · Private testing build
+# Speed Streak 2.10.3 · Private testing build
 
 ## Update regular Anki on Windows
 
@@ -9,6 +9,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install_to_anki.ps1 -D
 ```
 
 This test build also enables resizing, single-color pieces and review buttons by default. Explicit choices stay saved. Only use `-Preview` if you specifically want a separate Anki data folder.
+
+## Compare at 1,500 cards
+
+Open **Speed Streak → Compare at 1,500 cards**. Both views use the same deterministic sample. Switch between Recent groups and Full history, press +1 card or play to 1,600. Switching views stops playback at the same count. Try Fusion, Classic and Crystal Reactor in either theme. The sample has no collection bridge and does not alter history, scores or settings.
+
+For real reviews, enable **Suggestion Lab → Full history → Try in reviewer**. This is off by default. The first ten groups use the existing renderer. After that, a cached canvas holds the older groups and a second canvas draws the latest group. Fusion retains rating proportions per 50-card ring. Classic fits every dot into the pane. Crystal reuses the existing facet geometry in a flat layer. Older pieces rotate together. The layers have fixed pixel dimensions, so details will blend at large counts. Rebuilding an entire layer still takes longer as the streak grows. Single-color settings still apply in review.
 
 ## What to try
 

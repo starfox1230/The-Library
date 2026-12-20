@@ -1208,7 +1208,7 @@ class ReviewerOverlayController:
             return pattern_key
         return default_haptic_event_patterns().get(event_key, "")
 
-    def open_suggestion_lab(self, parent=None, initial=None) -> None:
+    def open_suggestion_lab(self, parent=None, initial=None, *, compare=False) -> None:
         if self.lab.authorized:
             from .suggestion_dialog import SuggestionDialog
             resume = False
@@ -1217,6 +1217,10 @@ class ReviewerOverlayController:
                 if resume:
                     self._push_state(only_if_changed=False)
             try:
+                if compare:
+                    from .suggestion_dialog import show_history_check
+                    show_history_check(mw, self)
+                    return
                 SuggestionDialog(parent if isinstance(parent, QWidget) else mw, self, initial).exec()
                 if hasattr(parent, "_sync_review_options"):
                     parent._sync_review_options()
@@ -2608,6 +2612,8 @@ class ReviewerOverlayController:
 
         if self.lab.authorized:
             menu.addAction("Suggestion Lab…").triggered.connect(self.open_suggestion_lab)
+            menu.addAction("Compare at 1,500 cards…").triggered.connect(
+                lambda _checked=False: self.open_suggestion_lab(compare=True))
 
         help_feedback_action = menu.addAction("Help / Feedback")
         help_feedback_action.setMenuRole(QAction.MenuRole.NoRole)
@@ -3679,6 +3685,7 @@ class ReviewerOverlayController:
                     for visual, palette in self.visual_color_palettes.items()
                 },
                 "customColors": palette,
+                "fullHistory": self.lab.active("full_history"),
                 "singleColor": self.lab.options.get("color", "#397fc1") if self.lab.active("single_color") else None,
                 "sphereMode": self.sphere_mode,
                 "renderMode": self.render_mode,

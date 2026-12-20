@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Speed Streak · 1,500-card check</title>
+<style>
+/*__OVERLAY_CSS__*/
+html,body{margin:0;height:100%;overflow:hidden}
+body{font:14px "Segoe UI",sans-serif;--paper:#0c1525;--panel:#17263b;--ink:#eef6ff;--muted:#afc1d6;--border:#364c68;--active:#8ce8db;--on:#0a2732}
+body.light{--paper:#edf2f6;--panel:#fff;--ink:#142f4a;--muted:#415a74;--border:#bdccdb;--active:#15685e;--on:#fff}
+main{box-sizing:border-box;height:100%;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--paper);color:var(--ink);overflow:auto}
+header,.tools,nav,footer{display:flex;gap:7px;align-items:center;justify-content:center;flex-wrap:wrap}
+header{justify-content:space-between}
+button,select{font:inherit;font-weight:600;border:1px solid var(--border);border-radius:9px;padding:8px 12px;background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover,select:hover{border-color:var(--active)}
+button[aria-pressed=true]{background:var(--active);color:var(--on);border-color:var(--active)}
+nav button{flex:1}
+button:disabled{opacity:.5;cursor:default}
+#view{position:relative;flex:1;min-height:232px;width:min(100%,360px);align-self:center}
+#view #speed-streak-sidebar{inset:0!important;pointer-events:none!important}
+#view .acg-inner{display:block;box-sizing:border-box;padding:12px}
+#view .acg-inner>:not(#acgStage),#view #speed-streak-sidebar>:not(.acg-inner){display:none!important}
+#view #acgStage{pointer-events:none;cursor:default}
+#view *{pointer-events:none!important}
+#summary,footer{color:var(--muted);font-size:13px;text-align:center}
+#summary{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+</style></head>
+<body><main>
+<header><select id="colors" aria-label="Color scheme"><option value="ratings">Rating colors</option><option value="one">One color</option><option value="ice" hidden>Ice crystals</option></select>
+<select id="mode" aria-label="Visual"><option value="fusion">Fusion</option><option value="classic">Classic</option><option value="crystal">Crystal Reactor</option></select></header>
+<nav aria-label="Compare renderers"><button id="limited" aria-pressed="false">Recent groups</button><button id="full" aria-pressed="true">Full history</button></nav>
+<div id="view"></div>
+<div id="summary" aria-live="polite"></div>
+<div class="tools"><button id="reset">1,500</button><button id="next">+1 card</button><button id="play">Play to 1,600</button><button id="theme">Light</button></div>
+<footer>Sample ratings only · Your cards and records stay unchanged</footer>
+</main>
+<script>window.pycmd=()=>{};</script>
+<script>/*__OVERLAY_JS__*/</script>
+<script>
+(()=>{
+  const el=id=>document.getElementById(id);
+  let full=true, light=Boolean(window.initialLight), n=1500, timer=0, nonce=0;
+  let seed=71;
+  const ratings=Array.from({length:1600},()=>{
+    seed=(seed*16807)%2147483647;
+    const r=seed/2147483647;
+    return r<.09?"red":r<.24?"yellow":r<.75?"green":"blue";
+  });
+  function stop(){clearInterval(timer);timer=0}
+  function show(answer=false){
+    const mode=el("mode").value, crystal=mode==="crystal";
+    el("colors").querySelector('[value="ice"]').hidden=!crystal;
+    if (!crystal && el("colors").value==="ice") el("colors").value="ratings";
+    const one=el("colors").value==="one";
+    const colors=one?Array(n).fill("blue"):ratings.slice(0,n), last=ratings[n-1];
+    document.body.classList.toggle("light",light);
+    el("limited").setAttribute("aria-pressed",String(!full));
+    el("full").setAttribute("aria-pressed",String(full));
+    el("theme").textContent=light?"Dark":"Light";
+    el("play").textContent=timer?"Pause":n===1600?"Replay":"Play to 1,600";
+    el("next").disabled=n===1600;
+    window.SpeedStreak.receiveState({
+      enabled:true,visualsEnabled:true,visualMode:crystal?"crystal_reactor":"sphere",
+      sphereMode:mode,renderMode:"webgl",displayMode:"inline",streak:n,satelliteColors:colors,
+      lastSatelliteColor:last,lastEventType:answer?({red:"again",yellow:"hard",green:"good",blue:"easy"})[last]:"sync",
+      eventNonce:++nonce,fullHistory:full,crystalColorMode:el("colors").value==="ice"?"ice":"answer",crystalRotationEnabled:true,
+      singleColor:one?"#397fc1":null,
+      phase:"idle",scoreboardLayout:"off",hapticsEnabled:false,audioEnabled:false,
+      appearanceMode:light?"light":"midnight",orbitAnimationEnabled:true
+    });
+    const group=mode==="classic"?10:50;
+    const count=full?n:10*group+n%group;
+    const fallback=crystal&&!full&&el("acgCrystalScene").classList.contains("no-webgl");
+    el("summary").textContent=fallback?"Recent Crystal requires WebGL":count.toLocaleString("en-US")+" of "+n.toLocaleString("en-US")+" ratings represented";
+  }
+  el("full").onclick=()=>{stop();full=true;show()};
+  el("limited").onclick=()=>{stop();full=false;show()};
+  el("colors").onchange=el("mode").onchange=()=>{stop();show()};
+  el("theme").onclick=()=>{light=!light;show()};
+  el("reset").onclick=()=>{stop();n=1500;show()};
+  el("next").onclick=()=>{stop();if(n<1600)n++;show(true)};
+  el("play").onclick=()=>{
+    if(timer)stop();
+    else{
+      if(n===1600)n=1500;
+      timer=setInterval(()=>{n++;if(n===1600)stop();show(true)},150);
+    }
+    show();
+  };
+  window.addEventListener("DOMContentLoaded",()=>{
+    const sidebar=el("speed-streak-sidebar");
+    sidebar.inert=true;
+    el("view").appendChild(sidebar);
+    show();
+  });
+  window.addEventListener("pagehide",stop);
+})();
+</script></body></html>

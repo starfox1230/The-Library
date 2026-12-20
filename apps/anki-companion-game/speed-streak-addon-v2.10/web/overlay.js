@@ -5962,14 +5962,15 @@
     });
   }
 
-  function buildCrystalClusterVertices(count, colors, data) {
+  function buildCrystalClusterVertices(count, colors, data, start = 0, texture = false) {
     const value = Math.max(0, Math.floor(Number(count || 0)));
-    const camera = crystalCameraForCount(value);
+    const camera = texture ? {scale:1} : crystalCameraForCount(value);
     const icePalette = fixedCrystalSheenPalette(data);
     const colorMode = getCrystalColorMode(data);
     const values = [];
 
-    for (let index = 0; index < value; index += 1) {
+    const facets = new Map();
+    for (let index = start; index < value; index += 1) {
       const ordinal = index + 1;
       const baseline = crystalRosetteBaselineGeometry(ordinal);
       const seed = baseline.seed;
@@ -5979,7 +5980,7 @@
       const radialY = Math.sin(angle);
       const tangentX = -radialY;
       const tangentY = radialX;
-      const newestBeyondBaseline = value > 50 && index === value - 1;
+      const newestBeyondBaseline = !texture && value > 50 && index === value - 1;
       const emphasisScale = newestBeyondBaseline ? 1.22 : 1;
       const center = [
         radialX * radialDistance * camera.scale,
@@ -5993,7 +5994,9 @@
       const right = [center[0] - (tangentX * width * 0.5), center[1] - (tangentY * width * 0.5)];
       const ridge = [center[0] + (radialX * length * 0.07), center[1] + (radialY * length * 0.07)];
       const ringIndex = ordinal > 50 ? Math.floor((ordinal - 1) / 50) : 0;
-      const palette = crystalFacetPaletteForComponent(index, colors, data, icePalette);
+      const facetKey = colorMode === "answer" ? colors[index] : colorMode;
+      if (!facets.has(facetKey)) facets.set(facetKey, crystalFacetPaletteForComponent(index, colors, data, icePalette));
+      const palette = facets.get(facetKey);
       const paletteOffset = (ordinal + (ringIndex * 2)) % palette.length;
       const fresh = index === value - 1 ? 1 : 0;
 
@@ -6289,7 +6292,7 @@
         return;
       }
       const colors = Array.isArray(data.satelliteColors) ? data.satelliteColors : [];
-      renderRings(visibleOrbitColors(colors, getSphereMode(data)), data);
+      if (!state.historyLayers) renderRings(visibleOrbitColors(colors, getSphereMode(data)), data);
     });
   }
 
@@ -6678,6 +6681,165 @@
       renderer.running = true;
       drawWebglFrame(renderer);
     }
+  }
+
+  // Two fixed-size textures. Only the outer group is redrawn between
+  // completions. Shared rotation happens in the compositor, never a JS loop.
+  function historyMode(data) {
+    if (!data.fullHistory || !data.enabled || !data.visualsEnabled || data.sidebarCollapsed) return "";
+    const mode = getVisualMode(data);
+    if (mode !== "crystal_reactor" && mode !== "sphere") return "";
+    const kind = mode === "sphere" ? getSphereMode(data) : "crystal";
+    const threshold = MAX_VISIBLE_RINGS * (kind === "classic" ? 10 : MILESTONE_RING_CARDS);
+    return data.satelliteColors?.length > threshold ? kind : "";
+  }
+
+  function historyLayer(parent, name) {
+    const canvas = document.createElement("canvas");
+    canvas.className = "acg-history-layer " + name;
+    canvas.width = canvas.height = 960;
+    canvas.setAttribute("aria-hidden", "true");
+    parent.appendChild(canvas);
+    return canvas;
+  }
+
+  function clearHistoryLayers() {
+    if (!state.historyLayers) return;
+    state.historyLayers.past.remove();
+    state.historyLayers.wheel.remove();
+    state.historyLayers = null;
+    $("speed-streak-sidebar").classList.remove("full-history");
+  }
+
+  function paintHistory(canvas, kind, colors, start, end, groups, data, palette) {
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, 960, 960);
+    ctx.setTransform(3, 0, 0, 3, 480, 480);
+    canvas.dataset.pieces = String(end - start);
+    const tau = 2 * Math.PI;
+    if (kind === "crystal") {
+      // Same facets and rating palettes as the live shader. Fit the complete
+      // rosette instead of applying the old minimum zoom that clipped its tips.
+      const mesh = buildCrystalClusterVertices(end, colors, data, start, true).values;
+      const scale = 150 / (104 + (groups - 1) * 23);
+      ctx.scale(scale, scale);
+      for (let i = 0; i < mesh.length; i += 30) {
+        ctx.fillStyle = "rgb(" + [4,5,6].map(k => Math.round(mesh[i+k]*255)).join(",") + ")";
+        ctx.beginPath();
+        ctx.moveTo(mesh[i], mesh[i+1]);
+        ctx.lineTo(mesh[i+10], mesh[i+11]);
+        ctx.lineTo(mesh[i+20], mesh[i+21]);
+        ctx.closePath();
+        ctx.fill();
+      }
+      return [mesh[mesh.length-8]*scale, mesh[mesh.length-7]*scale];
+    }
+    if (kind === "classic") {
+      // Offset consecutive orbits so old dots do not land on the same spokes.
+      const dot = Math.min(4.3, 84 / Math.sqrt(groups * 10));
+      let x, y;
+      for (let i = start; i < end; i++) {
+        const row = Math.floor(i / 10);
+        const radius = Math.sqrt(46**2 + (146**2-46**2)*(row+1)/groups);
+        const angle = row * 2.39996323 + (i%10)*tau/10;
+        ctx.beginPath();
+        x = radius*Math.cos(angle);
+        y = radius*Math.sin(angle);
+        ctx.arc(x, y, dot, 0, tau);
+        ctx.fillStyle = palette[colors[i]] || palette.blue;
+        ctx.fill();
+      }
+      return [x, y];
+    }
+    const spacing = 105 / groups;
+    for (let i = start; i < end; i += MILESTONE_RING_CARDS) {
+      const row = i / MILESTONE_RING_CARDS;
+      const radius = 43 + spacing*(row+.5);
+      const batch = colors.slice(i, Math.min(end, i+MILESTONE_RING_CARDS));
+      if (batch.length < MILESTONE_RING_CARDS) {
+        batch.forEach((color, index) => {
+          const a = index*tau/MILESTONE_RING_CARDS - Math.PI/2;
+          ctx.fillStyle = palette[color] || palette.blue;
+          ctx.beginPath();
+          ctx.arc(radius*Math.cos(a), radius*Math.sin(a), Math.min(3.5, spacing*.44), 0, tau);
+          ctx.fill();
+        });
+        const a = (batch.length-1)*tau/MILESTONE_RING_CARDS - Math.PI/2;
+        return [radius*Math.cos(a), radius*Math.sin(a)];
+      } else {
+        const counts = buildBankCounts(batch);
+        let angle = -Math.PI + (row%2 ? .25 : 0);
+        ctx.lineWidth = spacing * ((row+1)%5 ? .76 : .94);
+        for (const rating of ["red","yellow","green","blue"]) {
+          if (!counts[rating]) continue;
+          const next = angle + tau * counts[rating] / MILESTONE_RING_CARDS;
+          ctx.beginPath();
+          ctx.arc(0, 0, radius, angle, next);
+          ctx.strokeStyle = palette[rating];
+          ctx.stroke();
+          angle = next;
+        }
+      }
+    }
+  }
+
+  function renderHistoryLayers(data, kind, colors) {
+    const crystal = kind === "crystal";
+    const parent = $(crystal ? "acgCrystalScene" : "acgField");
+    const sidebar = $("speed-streak-sidebar");
+    if (state.historyLayers?.kind !== kind) {
+      clearHistoryLayers();
+      clearOrbitScene();
+      stopCrystalReactor();
+      sidebar.classList.add("full-history");
+      const past = historyLayer(parent, "past");
+      const wheel = document.createElement("div");
+      wheel.className = "acg-history-wheel";
+      parent.appendChild(wheel);
+      const live = historyLayer(wheel, "live");
+      const spark = document.createElement("span");
+      spark.className = "acg-history-spark";
+      wheel.appendChild(spark);
+      state.historyLayers = {kind, past, wheel, live, spark};
+    }
+    const cache = state.historyLayers;
+    if (crystal) setText("acgCrystalStreak", String(data.streak));
+    const moving = !visualMotionSuspended() && getRenderMode(data) !== "ultra_low_resource"
+      && (crystal ? isCrystalRotationEnabled(data) : data.orbitAnimationEnabled !== false && data.orbitAnimationEnabled !== 0);
+    const play = moving ? "running" : "paused";
+    cache.past.style.animationPlayState = cache.wheel.style.animationPlayState = play;
+    if (!moving) cache.flash?.cancel();
+    const size = kind === "classic" ? 10 : MILESTONE_RING_CARDS;
+    const groups = Math.ceil(colors.length / size);
+    const cut = (groups-1)*size;
+    const palette = resolveCustomColors(data.customColors, sidebar.dataset.theme);
+    const key = JSON.stringify([groups, palette, getCrystalColorMode(data), sidebar.dataset.theme]);
+    // Include the actual prefix: undo plus a different answer at the same
+    // count, profile changes and palette edits must never leave stale pixels.
+    const baseKey = key + colors.slice(0, cut).join(",");
+    if (cache.baseKey !== baseKey) {
+      paintHistory(cache.past, kind, colors, 0, cut, groups, data, palette);
+      cache.baseKey = baseKey;
+    }
+    const liveKey = key + colors.slice(cut).join(",");
+    if (cache.liveKey !== liveKey) {
+      const point = paintHistory(cache.live, kind, colors, cut, colors.length, groups, data, palette);
+      cache.liveKey = liveKey;
+      cache.flash?.cancel();
+      if (moving && cache.count === colors.length-1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if (point) {
+          cache.spark.style.left = (50 + point[0]/3.2) + "%";
+          cache.spark.style.top = (50 + point[1]/3.2) + "%";
+          cache.flash = cache.spark.animate([
+            {opacity:1, transform:"scale(.5)"}, {opacity:0, transform:"scale(2.3)"}
+          ], {duration:500, easing:"ease-out"});
+        } else {
+          cache.flash = cache.live.animate([{opacity:.45},{opacity:1}], {duration:360});
+        }
+      }
+    }
+    cache.count = colors.length;
   }
 
   function renderRings(colors, data) {
@@ -7341,7 +7503,7 @@
       if (String(data.lastEventText || "").includes("Boost earned")) {
         spawnChargeTransfer(data, "earned");
       }
-      if (!lightweightRows && !crystalReactor && !singularity && !ultraLowResource) {
+      if (!historyMode(data) && !lightweightRows && !crystalReactor && !singularity && !ultraLowResource) {
         if (sphereMode === "fusion" && streak > state.prevStreak && streak % MILESTONE_RING_CARDS !== 0) {
           spawnFusionSatelliteArrival(data.lastSatelliteColor || "blue");
         } else {
@@ -7396,9 +7558,9 @@
       } else if (singularity) {
         // Singularity owns its implosion, flare, and debris animation in WebGL.
       } else if (!ultraLowResource && sphereMode === "fusion") {
-        triggerFusionDemolition(state.prevColors);
+        if (!state.historyLayers) triggerFusionDemolition(state.prevColors);
       } else if (!ultraLowResource && sphereMode === "classic") {
-        triggerTimeoutCollapse(state.prevColors);
+        if (!state.historyLayers) triggerTimeoutCollapse(state.prevColors);
         spawnShockwave("red");
       } else if (!ultraLowResource) {
         spawnShockwave("red");
@@ -7412,7 +7574,7 @@
       && sphereMode === "fusion"
       && state.prevStreak > 0
     ) {
-      triggerFusionDemolition(state.prevColors);
+      if (!state.historyLayers) triggerFusionDemolition(state.prevColors);
     }
 
     state.lastNonce = nonce;
@@ -8241,7 +8403,13 @@
     }
     if (!fusionLossIncoming) handleStateEffects(data);
     if (!(enabled && visualsEnabled && !sidebarCollapsed && visualMode === "prism_gate")) stopPrismGate(true);
-    if (enabled && visualsEnabled && !sidebarCollapsed && visualMode === "prism_gate") {
+    const history = historyMode(data);
+    if (!history) clearHistoryLayers();
+    if (history) {
+      stopSingularityRenderer();
+      clearRowsScene();
+      renderHistoryLayers(data, history, colors);
+    } else if (enabled && visualsEnabled && !sidebarCollapsed && visualMode === "prism_gate") {
       stopSingularityRenderer();
       stopCrystalReactor();
       clearOrbitScene();
