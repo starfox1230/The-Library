@@ -201,7 +201,7 @@ DEFAULT_CUSTOM_COLORS = {
 }
 
 THEME_CUSTOM_COLOR_DEFAULTS = {
-    "light": {"core": "#365896", "crystal": "#296e86", "red": "#aa3856", "yellow": "#955e13", "green": "#137657", "blue": "#365da5"},
+    "light": {"core": "#68bcff", "crystal": "#56c3f1", "red": "#ff527e", "yellow": "#ffb627", "green": "#17d5a0", "blue": "#408dff"},
     "classic": {
         "core": "#5b6fcf",
         "crystal": "#5b6fcf",
@@ -2854,6 +2854,7 @@ class SettingsDialog(QDialog):
         navigation_layout.addWidget(navigation_title)
         for page_key, page_title, _page_description in SETTINGS_PAGES:
             button = ModernButton(page_title, navigation)
+            button.setProperty("settingsNavigation", True)
             button.setCheckable(True)
             button.setMinimumHeight(40)
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)

@@ -102,6 +102,19 @@ const path=require('node:path');
  await send({lightPreview:false});
  assert.equal(await page.locator('#speed-streak-sidebar').getAttribute('data-theme'),'midnight');
  assert.equal(await page.locator('#speed-streak-card-timer').evaluate(el=>el.classList.contains('sst-light')),false);
+ for(const [bg,theme,tone] of [['#131825','light','dark'],['#ffffff','midnight','light']]){
+   // In Anki only the card timer runs in the review document. Updating
+   // the sidebar here would overwrite the test card's background.
+   Object.assign(data,{phaseStartEpochMs:data.phaseStartEpochMs+1,appearanceMode:theme,firstCardFree:false,paceMs:5000,bankMs:null});
+   await page.evaluate(({bg,data})=>{
+     document.body.style.background=bg;
+     SpeedStreakCardTimer.receiveState(data);
+   },{bg,data});
+   const root=page.locator('#speed-streak-card-timer');
+   assert.equal(await root.getAttribute('data-card-tone'),tone);
+   assert.equal(await page.locator('#sstBalance').evaluate(n=>getComputedStyle(n).color),
+     tone==='dark'?'rgb(238, 246, 255)':'rgb(25, 48, 75)');
+ }
  assert.deepEqual(errors,[]);
  console.log('Both timer surfaces: decimals, rounded seconds, hidden numbers, answer pause, next question passed.');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

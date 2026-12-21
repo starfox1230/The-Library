@@ -74,7 +74,7 @@
   };
 
   const THEME_CUSTOM_COLOR_DEFAULTS = {
-    light: { core: "#365896", crystal: "#296e86", red: "#aa3856", yellow: "#955e13", green: "#137657", blue: "#365da5" },
+    light: { core: "#68bcff", crystal: "#56c3f1", red: "#ff527e", yellow: "#ffb627", green: "#17d5a0", blue: "#408dff" },
     classic: { core: "#5b6fcf", crystal: "#5b6fcf", red: "#c9546d", yellow: "#c89a38", green: "#2ea36f", blue: "#4b7de2" },
     cardmatch: { core: "#84a6c7", crystal: "#84a6c7", red: "#b26a6a", yellow: "#b786ad", green: "#419c5f", blue: "#4d8d8d" },
     card: { core: "#84a6c7", crystal: "#84a6c7", red: "#b26a6a", yellow: "#b786ad", green: "#419c5f", blue: "#4d8d8d" },
@@ -515,9 +515,9 @@
                 </defs>
                 <path fill="url(#acgGlass)" stroke="currentColor" stroke-width="2.2" d="M16 12H84C84 50 55 53 55 68S84 86 84 124H16C16 86 45 83 45 68S16 50 16 12Z"/>
                 <g clip-path="url(#acgBulbs)" fill="url(#acgGold)">
-                  <path class="sand-top" d="M16 18Q50 22 84 18V68H16Z"/>
-                  <path class="sand-bottom" d="M16 86Q50 61 84 86V124H16Z"/>
-                  <path class="sand-stream" stroke="#e29942" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 4" d="M50 61V121"/>
+                  <path class="sand-stream" fill="none" stroke="#e29942" stroke-width="2" stroke-dasharray="2 4"/>
+                  <path class="sand-top"/>
+                  <path class="sand-bottom"/>
                 </g>
                 <path stroke="currentColor" fill="none" stroke-width="7" stroke-linecap="round" d="M12 10H88M12 126H88"/>
                 <path stroke="#fff" stroke-opacity=".75" fill="none" stroke-width="2.8" stroke-linecap="round" d="M23 23Q24 37 37 46M23 113Q24 101 33 94"/>
@@ -2606,7 +2606,8 @@
     state.lastThemeSignature = signature;
     const coreHighlight = mixHex(palette.core, "#ffffff", 0.82);
     const coreMid = mixHex(palette.core, "#5dd3c4", 0.24);
-    const coreDeep = mixHex(palette.core, "#120b2c", 0.82);
+    const coreDeep = themeKey === "light" ? mixHex(palette.core, "#426bfb", .65)
+      : mixHex(palette.core, "#120b2c", 0.82);
     const redDeep = mixHex(palette.red, "#2b0812", 0.72);
 
     sidebar.style.setProperty("--acg-core-base", palette.core);
@@ -2742,7 +2743,7 @@
 
   function getTimerRampColors(data) {
     if ((data.lightPreview || data.appearanceMode === "light") && !data.customTimerColors) {
-      return { idle: "#34587c", free: "#086948", green: [12, 110, 75], yellow: [147, 94, 12], red: [161, 45, 66] };
+      return { idle: "#538ffa", free: "#0cc49b", green: [9, 204, 162], yellow: [255, 180, 33], red: [255, 74, 109] };
     }
     if (Boolean(data?.customTimerColors)) {
       const palette = resolveCustomColors(data?.customColors || {}, data?.lightPreview ? "light" : data?.appearanceMode || "midnight");
@@ -2756,9 +2757,9 @@
           return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
         });
         const luminance = linear[0] * .2126 + linear[1] * .7152 + linear[2] * .0722;
-        if (luminance <= .18) return adjusted;
+        if (luminance <= .43) return adjusted;
         return rgbToHex(linear.map(value => {
-          const scaled = value * .18 / luminance;
+          const scaled = value * .43 / luminance;
           return 255 * (scaled <= .0031308 ? 12.92 * scaled : 1.055 * scaled ** (1 / 2.4) - .055);
         }));
       };
@@ -4810,6 +4811,7 @@
       uniform vec2 u_resolution;
       uniform float u_time;
       uniform float u_intensity;
+      uniform bool u_light;
       uniform float u_decade;
       uniform float u_fifty;
       uniform float u_century;
@@ -4940,6 +4942,16 @@
 
         float vignette = 1.0 - smoothstep(0.38, 0.92, radius);
         base *= 0.58 + 0.42 * vignette;
+        if (u_light) {
+          // Carry the corona and shockwaves onto paper as colored ink.
+          // Follow the actual horizon as it expands with the streak.
+          float outside = smoothstep(coreRadius * 1.02, coreRadius * 1.65, radius);
+          float strength = max(base.r, max(base.g, base.b));
+          vec3 ink = base / max(strength, 0.001);
+          vec3 paper = mix(vec3(0.97, 0.986, 1.0), vec3(0.71, 0.83, 1.0), exp(-max(0.0, radius-coreRadius) * 11.0));
+          vec3 halo = mix(paper, ink * vec3(0.44, 0.63, 0.98), clamp(strength * 2.0, 0.0, 0.88));
+          base = mix(base + vec3(0.045, 0.085, 0.21), halo, outside);
+        }
         gl_FragColor = vec4(base, 1.0);
       }
     `);
@@ -4977,6 +4989,7 @@
       varying vec4 v_color;
       varying float v_angle;
       varying float v_stretch;
+      uniform bool u_light;
       void main() {
         vec2 point = gl_PointCoord - vec2(0.5);
         float s = sin(v_angle);
@@ -4987,6 +5000,7 @@
         float hot = exp(-distanceToTrail * distanceToTrail * 14.0);
         float needle = exp(-abs(local.y) * v_stretch * 24.0) * (1.0 - smoothstep(0.10, 0.50, abs(local.x)));
         vec3 color = mix(v_color.rgb, vec3(1.0), clamp(hot * 0.78 + needle * 0.34, 0.0, 0.9));
+        if (u_light) color = v_color.rgb * (0.85 - hot * 0.33);
         gl_FragColor = vec4(color, soft * v_color.a);
       }
     `);
@@ -5047,6 +5061,7 @@
           resolution: gl.getUniformLocation(programs.backgroundProgram, "u_resolution"),
           time: gl.getUniformLocation(programs.backgroundProgram, "u_time"),
           intensity: gl.getUniformLocation(programs.backgroundProgram, "u_intensity"),
+          light: gl.getUniformLocation(programs.backgroundProgram, "u_light"),
           decade: gl.getUniformLocation(programs.backgroundProgram, "u_decade"),
           fifty: gl.getUniformLocation(programs.backgroundProgram, "u_fifty"),
           century: gl.getUniformLocation(programs.backgroundProgram, "u_century"),
@@ -5069,6 +5084,7 @@
           stretch: gl.getAttribLocation(programs.particleProgram, "a_stretch"),
           color: gl.getAttribLocation(programs.particleProgram, "a_color"),
           resolution: gl.getUniformLocation(programs.particleProgram, "u_resolution"),
+          light: gl.getUniformLocation(programs.particleProgram, "u_light"),
           pixelRatio: gl.getUniformLocation(programs.particleProgram, "u_pixel_ratio"),
         },
         cssWidth: 0,
@@ -5450,6 +5466,8 @@
     gl.vertexAttribPointer(renderer.background.position, 2, gl.FLOAT, false, 0, 0);
     gl.uniform2f(renderer.background.resolution, size.bufferWidth, size.bufferHeight);
     gl.uniform1f(renderer.background.time, renderer.visualTime);
+    const light = data.lightPreview || data.appearanceMode === "light";
+    gl.uniform1i(renderer.background.light, light ? 1 : 0);
     gl.uniform1f(renderer.background.intensity, intensity);
     gl.uniform1f(renderer.background.decade, decade);
     gl.uniform1f(renderer.background.fifty, fifty);
@@ -5470,8 +5488,9 @@
     const particleValues = buildSingularityParticles(renderer, eventAge, size.width, size.height);
     if (particleValues.length) {
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      gl.blendFunc(gl.SRC_ALPHA, light ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
       gl.useProgram(renderer.particleProgram);
+      gl.uniform1i(renderer.particles.light, light ? 1 : 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, renderer.particleBuffer);
       if (particleValues.length > renderer.particleBufferCapacity) {
         let nextCapacity = renderer.particleBufferCapacity;
@@ -5924,13 +5943,13 @@
     ];
   }
 
-  function coloredCrystalFacetPalette(baseColor) {
+  function coloredCrystalFacetPalette(baseColor, light) {
     return [
       mixCrystalRgb(baseColor, [1.0, 1.0, 1.0, 1], 0.76),
       mixCrystalRgb(baseColor, [1.0, 1.0, 1.0, 1], 0.38),
       mixCrystalRgb(baseColor, [0.72, 0.82, 0.94, 1], 0.12),
-      mixCrystalRgb(baseColor, [0.0, 0.0, 0.0, 1], 0.28),
-      mixCrystalRgb(baseColor, [0.0, 0.0, 0.0, 1], 0.56),
+      mixCrystalRgb(baseColor, [0.0, 0.0, 0.0, 1], light ? 0.08 : 0.28),
+      mixCrystalRgb(baseColor, [0.0, 0.0, 0.0, 1], light ? 0.25 : 0.56),
     ];
   }
 
@@ -5947,7 +5966,7 @@
     const baseColor = colorMode === "answer"
       ? crystalRatingRgb(colors[index] || data?.lastSatelliteColor || "blue", theme)
       : theme.crystal;
-    return coloredCrystalFacetPalette(baseColor);
+    return coloredCrystalFacetPalette(baseColor, data.lightPreview || data.appearanceMode === "light");
   }
 
   function appendCrystalMeshTriangle(values, points, center, color, seed, fresh) {
@@ -7728,6 +7747,47 @@
     }, 1500);
   }
 
+  // Integrate the right wall of #acgBulbs once. Equal time steps transfer
+  // equal cross-sectional areas, so the level rises slowly at the wide base.
+  const sandLevel = (() => {
+    const samples = [{ y: 15, width: 31, area: 0 }];
+    for (let i = 1; i <= 128; i++) {
+      const t = i / 128, u = 1 - t;
+      const y = 15*u*u*u + 150*u*u*t + 156*u*t*t + 68*t*t*t;
+      const width = 31 - 29*t*t*(3 - 2*t);
+      const prev = samples[i-1];
+      samples.push({ y, width, area: prev.area + (width + prev.width)*(y - prev.y) });
+    }
+    return fraction => {
+      let lo = 0, hi = samples.length - 1;
+      const target = fraction * samples[hi].area;
+      while (hi - lo > 1) {
+        const mid = (hi + lo) >> 1;
+        if (samples[mid].area < target) lo = mid;
+        else hi = mid;
+      }
+      const a = samples[lo], b = samples[hi];
+      return a.y + (b.y - a.y)*(target - a.area)/(b.area - a.area);
+    };
+  })();
+
+  function drawSand(hero, remaining) {
+    const glass = hero.querySelector(".acg-trial-hourglass");
+    if (!glass || glass.dataset.remaining === String(remaining)) return;
+    glass.dataset.remaining = String(remaining);
+    // Leave a little headroom. Mirror the upper bulb about the neck (y=68).
+    const top = sandLevel(1 - .95 * remaining);
+    const crest = 136 - sandLevel(.95 * (1 - remaining));
+    const dip = Math.min(1.6, (68 - top) * .15);
+    const slope = Math.min(5, (121 - crest) * .5);
+    // The midpoint of each quadratic is halfway between its ends and control point.
+    glass.querySelector(".sand-top").setAttribute("d",
+      "M18 " + (top-dip) + " Q50 " + (top+dip) + " 82 " + (top-dip) + " V68 H18 Z");
+    glass.querySelector(".sand-bottom").setAttribute("d",
+      "M18 " + (crest+slope) + " Q50 " + (crest-slope) + " 82 " + (crest+slope) + " V122 H18 Z");
+    glass.querySelector(".sand-stream").setAttribute("d", "M50 68 V" + crest);
+  }
+
   function renderLiveTimerState(data) {
     const enabled = Boolean(data?.enabled);
     const visualsEnabled = Boolean(data?.visualsEnabled);
@@ -7765,9 +7825,8 @@
     timerZone?.classList.toggle("bank-empty", !!data.bankExpired);
     if (data.labQuiet) {
       const ratio = timer.total ? clamp(timer.remaining / timer.total, 0, 1) : 1;
-      timerHero.classList.toggle("sand-stopped", !!(data.paused || data.timeDrainAutoPaused || timer.free || timer.untimed || !ratio));
-      timerHero.style.setProperty("--sand-left", String(Math.sqrt(ratio)));
-      timerHero.style.setProperty("--sand-used", String(Math.sqrt(1 - ratio)));
+      timerHero.classList.toggle("sand-stopped", !!(data.paused || data.timeDrainAutoPaused || timer.free || timer.untimed || !timer.total || !ratio));
+      drawSand(timerHero, ratio);
       timerHero.setAttribute("aria-label", timer.free ? "Free card" : timer.untimed ? "Untimed" : `${Math.ceil(timer.remaining / 1000)} seconds left`);
     } else {
       if (timerHero.getAttribute("aria-label") !== "Timer options") timerHero.setAttribute("aria-label", "Timer options");
@@ -7859,7 +7918,10 @@
       const blendTarget = normalRatio > 0.5 ? timerRamp.yellow : timerRamp.red;
       const blendStart = normalRatio > 0.5 ? timerRamp.green : timerRamp.yellow;
       const localT = normalRatio > 0.5 ? (1 - normalRatio) / 0.5 : (0.5 - normalRatio) / 0.5;
-      const color = blendRgb(blendStart, blendTarget, clamp(localT, 0, 1));
+      // Pass through lime on light surfaces to avoid a muddy olive midpoint.
+      const color = blendStart === timerRamp.green && (data.lightPreview || data.appearanceMode === "light") && !data.customTimerColors
+        ? (localT < .5 ? blendRgb(blendStart, [152, 209, 57], localT * 2) : blendRgb([152, 209, 57], blendTarget, localT * 2 - 1))
+        : blendRgb(blendStart, blendTarget, clamp(localT, 0, 1));
       setText("acgTimer", timer.paused ? `Paused ${timer.secondsText}s` : `${timer.phase} ${timer.secondsText}s`);
       setText(phaseLabel, timer.paused ? "Paused" : timer.phase);
       setText(timerValue, timer.secondsText);
@@ -8264,7 +8326,7 @@
     const orbitAnimationEnabled = Boolean(data.orbitAnimationEnabled ?? true);
     const sidebarCollapsed = displayMode !== "compatibility" && Boolean(data.sidebarCollapsed);
     const appearanceMode = data.lightPreview ? "light" : String(data.appearanceMode || "midnight");
-    const sidebarBackground = appearanceMode === "light" ? "#edf2f5" : String(data.sidebarBackground || "").trim();
+    const sidebarBackground = appearanceMode === "light" ? "#f8fbff" : String(data.sidebarBackground || "").trim();
     const scoreboardOff = String(data?.scoreboardLayout || "best_only") === "off";
 
     const colors = Array.isArray(data.satelliteColors) ? data.satelliteColors : [];

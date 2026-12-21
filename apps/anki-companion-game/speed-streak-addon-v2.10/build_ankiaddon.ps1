@@ -11,6 +11,9 @@ $requiredPaths = @(
     "web_assets.py",
     "web\\overlay.css",
     "web\\overlay.js",
+    "web\\history_check.html",
+    "web\\ankiweb_205.css",
+    "web\\ankiweb_205.js",
     "web\\card_timer.css",
     "web\\card_timer.js",
     "web\\audio_feedback.js"

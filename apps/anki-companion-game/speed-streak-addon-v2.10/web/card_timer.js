@@ -25,7 +25,7 @@
   };
 
   const THEME_CUSTOM_COLOR_DEFAULTS = {
-    light: { core: "#365896", crystal: "#296e86", red: "#aa3856", yellow: "#955e13", green: "#137657", blue: "#365da5" },
+    light: { core: "#68bcff", crystal: "#56c3f1", red: "#ff527e", yellow: "#ffb627", green: "#17d5a0", blue: "#408dff" },
     classic: { core: "#5b6fcf", crystal: "#5b6fcf", red: "#c9546d", yellow: "#c89a38", green: "#2ea36f", blue: "#4b7de2" },
     cardmatch: { core: "#84a6c7", crystal: "#84a6c7", red: "#b26a6a", yellow: "#b786ad", green: "#419c5f", blue: "#4d8d8d" },
     card: { core: "#84a6c7", crystal: "#84a6c7", red: "#b26a6a", yellow: "#b786ad", green: "#419c5f", blue: "#4d8d8d" },
@@ -669,7 +669,7 @@
 
   function getTimerRampColors(data) {
     if ((data.lightPreview || data.appearanceMode === "light") && !data.customTimerColors) {
-      return { idle: "#34587c", free: "#086948", green: [12, 110, 75], yellow: [147, 94, 12], red: [161, 45, 66] };
+      return { idle: "#538ffa", free: "#0cc49b", green: [9, 204, 162], yellow: [255, 180, 33], red: [255, 74, 109] };
     }
     if (Boolean(data?.customTimerColors)) {
       const palette = resolveCustomColors(data);
@@ -683,9 +683,9 @@
           return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
         });
         const luminance = linear[0] * .2126 + linear[1] * .7152 + linear[2] * .0722;
-        if (luminance <= .18) return adjusted;
+        if (luminance <= .43) return adjusted;
         return rgbToHex(linear.map(value => {
-          const scaled = value * .18 / luminance;
+          const scaled = value * .43 / luminance;
           return 255 * (scaled <= .0031308 ? 12.92 * scaled : 1.055 * scaled ** (1 / 2.4) - .055);
         }));
       };
@@ -725,7 +725,7 @@
     return "";
   }
 
-  function syncSidebarBackground(data) {
+  function syncSidebarBackground(data, root) {
     const probeKey = `${Number(data?.phaseStartEpochMs || 0)}|${String(data?.phase || "idle")}`;
     const now = Date.now();
     if (probeKey === state.lastBackgroundProbeKey && (now - state.lastBackgroundProbeAt) < 1000) {
@@ -734,6 +734,14 @@
     state.lastBackgroundProbeKey = probeKey;
     state.lastBackgroundProbeAt = now;
     const color = detectCardBackground();
+    // Session Pace sits directly on the card, which can override Anki's theme.
+    const rgb = color.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+    if (rgb) {
+      const brightness = .299 * rgb[1] + .587 * rgb[2] + .114 * rgb[3];
+      root.dataset.cardTone = brightness >= 145 ? "light" : "dark";
+    } else {
+      delete root.dataset.cardTone;
+    }
     if (!color || color === state.lastBackground) {
       return;
     }
@@ -869,7 +877,10 @@
     const blendTarget = ratio > 0.5 ? timerRamp.yellow : timerRamp.red;
     const blendStart = ratio > 0.5 ? timerRamp.green : timerRamp.yellow;
     const localT = ratio > 0.5 ? (1 - ratio) / 0.5 : (0.5 - ratio) / 0.5;
-    const color = blendRgb(blendStart, blendTarget, clamp(localT, 0, 1));
+    // Pass through lime on light surfaces to avoid a muddy olive midpoint.
+    const color = blendStart === timerRamp.green && (data.lightPreview || data.appearanceMode === "light") && !data.customTimerColors
+      ? (localT < .5 ? blendRgb(blendStart, [152, 209, 57], localT * 2) : blendRgb([152, 209, 57], blendTarget, localT * 2 - 1))
+      : blendRgb(blendStart, blendTarget, clamp(localT, 0, 1));
 
     setStyleProperty(root, "--sst-value-width", `${labelWidth}ch`);
     setText(value, `${timer.secondsText}s`);
@@ -950,7 +961,7 @@
     root.classList.toggle("sst-light", Boolean(light));
     document.getElementById("sstLab")?.classList.toggle("sst-light", Boolean(light));
     renderLab(data);
-    syncSidebarBackground(data);
+    syncSidebarBackground(data, root);
     renderTimerState(data);
   }
 

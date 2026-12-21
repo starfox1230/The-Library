@@ -38,6 +38,51 @@ async function gallery(browser,items,name,width,columns){
   await page.evaluate(()=>Promise.all([...document.images].map(i=>i.decode())));
   await page.screenshot({path:filename(name),fullPage:true});
 }
+async function checkHourglass(browser){
+  const page=await mount(browser);
+  await page.evaluate(()=>{Date.now=()=>1750000000000});
+  const frames=[];
+  for(const elapsed of [0,25,50,75,100]){
+    await send(page,'sphere',31,{labQuiet:true,phaseStartEpochMs:1750000000000-120*elapsed,
+        timerDisplayRemainingMs:120*(100-elapsed),paused:false});
+    const result=await page.locator('.acg-trial-hourglass').evaluate(glass=>{
+      const stream=glass.querySelector('.sand-stream');
+      const top=glass.querySelector('.sand-top'),bottom=glass.querySelector('.sand-bottom');
+      const outline=glass.querySelector('clipPath path');
+      const tip=stream.getPointAtLength(stream.getTotalLength()).y;
+      const point=new DOMPoint(50,tip-.02);
+      const above=bottom.isPointInFill(point);
+      point.y=tip+.02;
+      const below=bottom.isPointInFill(point);
+      let used=0,left=0;
+      for(let y=15.25;y<121;y+=.5){
+        point.y=y;
+        for(let x=19.25;x<81;x+=.5){
+          point.x=x;
+          if(!outline.isPointInFill(point))continue;
+          if(top.isPointInFill(point))left++;
+          if(bottom.isPointInFill(point))used++;
+        }
+      }
+      return {tip,above,below,used,left,visible:getComputedStyle(stream).opacity!=='0',svg:glass.outerHTML};
+    });
+    assert.ok(!result.above && result.below,'stream ends at the mound');
+    assert.equal(result.visible,elapsed<100);
+    assert.ok(Math.abs(result.used/(result.used+result.left)-elapsed/100)<.04,'visible area tracks elapsed time');
+    frames.push(result);
+  }
+  const rises=frames.slice(1).map((f,i)=>frames[i].tip-f.tip);
+  assert.ok(rises[0]<rises[2] && rises[2]<rises[3]);
+  await send(page,'sphere',31,{labQuiet:true,paused:true,timerDisplayRemainingMs:6000,pausedRemainingMs:6000});
+  assert.equal(await page.locator('.sand-stream').evaluate(n=>getComputedStyle(n).opacity),'0');
+  await page.close();
+  const strip=await browser.newPage({viewport:{width:740,height:216},deviceScaleFactor:1.5});
+  await strip.setContent('<style>body{margin:0;height:100vh;display:flex;align-items:center;background:#f8fbff;color:#324f68;font:600 15px Segoe UI,sans-serif}figure{flex:1;margin:0;text-align:center}svg{display:block;width:100px;margin:0 auto 10px}.sand-stopped .sand-stream{opacity:0}</style>'+
+    frames.map((f,i)=>'<figure class="'+(f.visible?'':'sand-stopped')+'">'+f.svg.replaceAll('acgGold','gold'+i).replaceAll('acgGlass','glass'+i).replaceAll('acgBulbs','bulbs'+i)+(12-3*i)+'s left</figure>').join(''));
+  await strip.screenshot({path:filename('hourglass-progress')});
+  await strip.close();
+  console.log('Hourglass stream, pause and fill area passed',rises);
+}
 (async()=>{
   const browser=await chromium.launch({channel:'msedge',headless:true});
   try{
@@ -66,6 +111,7 @@ async function gallery(browser,items,name,width,columns){
     await send(page,'sphere',31,{labQuiet:true});
     await page.waitForTimeout(650);
     await page.screenshot({path:filename('hourglass')});
+    await checkHourglass(browser);
     await send(page,'prism_gate',31,{labQuiet:false,paused:true,pausedRemainingMs:7800});
     await page.waitForTimeout(700);
     await page.screenshot({path:filename('pause')});
@@ -100,6 +146,11 @@ async function gallery(browser,items,name,width,columns){
         timeDrainFlag:2,reviewLaterFlag:4,paused:false,...patch}),{key,patch});
       await timers.waitForTimeout(350);
       assert.equal(await timers.locator('#sstAmount').textContent(),expected);
+      const box=await timers.locator('#sstBalance').evaluate(n=>{
+        const css=getComputedStyle(n);
+        return css.backgroundColor==='rgba(0, 0, 0, 0)' && css.boxShadow==='none' && css.borderWidth==='0px';
+      });
+      assert.equal(box,patch.bankMs==null,key);
       await timers.screenshot({path:filename(key)});
     }
     await gallery(browser,scenarios,'timers',520,2);

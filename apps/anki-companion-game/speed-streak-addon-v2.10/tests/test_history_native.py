@@ -30,9 +30,12 @@ def main():
                 if (!document.querySelector('.acg-history-layer')) return '';
                 const read=()=>document.getElementById('summary').textContent;
                 const values=[read()];
-                for (const id of ['limited','full','next']) {
+                for (const id of ['original','full','next']) {
                   document.getElementById(id).click();
-                  values.push(read());
+                  if (id === 'original') {
+                    const doc=document.getElementById('published').contentDocument;
+                    values.push(doc.getElementById('acgStreak').textContent);
+                  } else values.push(read());
                 }
                 return values.join('|');
               })()
@@ -56,7 +59,7 @@ def main():
         lab = importlib.import_module(root.name+'.suggestion_dialog')
         lab.QDialog = HiddenDialog
         lab.show_history_check(None, SimpleNamespace(lab=SimpleNamespace(active=lambda key: True)))
-        assert [s.split()[0] for s in observed] == ['1,500','500','1,500','1,501'], observed
+        assert [s.split()[0] for s in observed] == ['1,500','1500','1,500','1,501'], observed
         print('Native comparison:',observed)
         app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         app.processEvents()

@@ -138,7 +138,16 @@ class ModernButton(QPushButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         theme_top = str(self.property("themeTop") or "")
         theme_bottom = str(self.property("themeBottom") or "")
-        if QColor(theme_top).isValid() and QColor(theme_bottom).isValid():
+        # Use the live theme so an open dialog also updates on theme changes.
+        light_nav = self.property("settingsNavigation") and light_theme.enabled()
+        if light_nav:
+            if self.isChecked():
+                background, border, foreground = "#336be2", "#295cca", "#ffffff"
+            else:
+                background = "#ddebff" if self.isDown() or self.underMouse() else "#ffffff"
+                border, foreground = "#d3e2f7", "#254971"
+            painter.setBrush(QColor(background))
+        elif QColor(theme_top).isValid() and QColor(theme_bottom).isValid():
             gradient = QLinearGradient(bounds.topLeft(), bounds.bottomLeft())
             gradient.setColorAt(0.0, QColor(theme_top))
             gradient.setColorAt(1.0, QColor(theme_bottom))
@@ -147,16 +156,17 @@ class ModernButton(QPushButton):
             foreground = "#ffffff"
         else:
             painter.setBrush(QColor(light_theme.paint_color(background)))
-        painter.setPen(QPen(QColor(light_theme.paint_color(border)), 1))
+        painter.setPen(QPen(QColor(border if light_nav else light_theme.paint_color(border)), 1))
         painter.drawRoundedRect(bounds, 8, 8)
 
         font = self.font()
         font.setBold(True)
         painter.setFont(font)
-        if QColor(theme_top).isValid():
-            foreground = "#172b3d" if QColor(theme_top).lightnessF() > .6 else "#f4f7ff"
-        else:
-            foreground = light_theme.paint_color(foreground)
+        if not light_nav:
+            if QColor(theme_top).isValid():
+                foreground = "#172b3d" if QColor(theme_top).lightnessF() > .6 else "#f4f7ff"
+            else:
+                foreground = light_theme.paint_color(foreground)
         painter.setPen(QColor(foreground))
         painter.drawText(bounds.adjusted(10, 0, -10, 0), Qt.AlignmentFlag.AlignCenter, self.text())
         if self.hasFocus():

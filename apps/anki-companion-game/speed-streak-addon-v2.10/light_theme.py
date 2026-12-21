@@ -9,14 +9,14 @@ _enabled = False
 _filter = None
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\b|rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(\s*,\s*[.\d]+)?\s*\)")
 _DIALOG_BASE = """
-QDialog { background: #f4f7fa; color: #192c40; }
-QLabel, QCheckBox, QRadioButton, QGroupBox { color: #192c40; }
+QDialog { background: #f8fbff; color: #233e62; }
+QLabel, QCheckBox, QRadioButton, QGroupBox { color: #233e62; }
 QLabel:disabled, QCheckBox:disabled, QRadioButton:disabled { color: #586b7d; }
 QListWidget, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {
-    background: #ffffff; color: #192c40;
-    selection-background-color: #305d86; selection-color: #ffffff;
+    background: #ffffff; color: #233e62;
+    selection-background-color: #376ee4; selection-color: #ffffff;
 }
-QPushButton { background-color: #e4ecf3; color: #192c40; }
+QPushButton { background-color: #eef6ff; color: #233e62; }
 """
 _STYLE = re.compile(r"(<style[^>]*>)(.*?)(</style>)", re.I | re.S)
 
@@ -32,7 +32,8 @@ def light_color(color):
         return color
     rgb = [int(color[i:i+2], 16) / 255 for i in (1, 3, 5)]
     hue, level, saturation = colorsys.rgb_to_hls(*rgb)
-    lightness = max(.12, min(.99, 1.05 - 1.12 * level))
+    # Brighten low-luminance dialog surfaces while preserving text contrast.
+    lightness = max(.12, min(.99, 1.05 - 1.12 * level + .07 * max(0, 1 - level / .45)))
     rgb = colorsys.hls_to_rgb(hue, lightness, min(.72, saturation))
     return "#" + "".join(f"{round(v * 255):02x}" for v in rgb)
 
@@ -56,10 +57,10 @@ def light_stylesheet(sheet):
 
 _NATIVE_SELECTION = """
 QLineEdit, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit, QLabel, QComboBox, QAbstractItemView {
-    selection-background-color: #265a89; selection-color: #ffffff;
+    selection-background-color: #3467d7; selection-color: #ffffff;
 }
 QComboBox QAbstractItemView::item:selected, QListWidget::item:selected, QMenu::item:selected {
-    color:#ffffff; background:#265a89;
+    color:#ffffff; background:#3467d7;
 }
 QPushButton:hover:enabled, QToolButton:hover:enabled { color:#103b5a; background:#deedf8; }
 """
@@ -110,11 +111,11 @@ def _apply(dialog):
     if _enabled and not hasattr(dialog, "_sst_original_palette"):
         dialog._sst_original_palette = dialog.palette()
         palette = QPalette(dialog.palette())
-        for name, color in {"Window":"#f4f7fa", "Base":"#ffffff", "AlternateBase":"#e8eff4",
-                            "WindowText":"#192c40", "Text":"#192c40", "Button":"#e4ecf3",
-                            "ButtonText":"#192c40", "Highlight":"#305d86",
+        for name, color in {"Window":"#f8fbff", "Base":"#ffffff", "AlternateBase":"#eff7ff",
+                            "WindowText":"#233e62", "Text":"#233e62", "Button":"#eef6ff",
+                            "ButtonText":"#233e62", "Highlight":"#376ee4",
                             "HighlightedText":"#ffffff", "ToolTipBase":"#ffffff",
-                            "ToolTipText":"#192c40", "PlaceholderText":"#586b7d"}.items():
+                            "ToolTipText":"#233e62", "PlaceholderText":"#586b7d"}.items():
             palette.setColor(getattr(QPalette.ColorRole, name), QColor(color))
         dialog.setPalette(palette)
     elif not _enabled and hasattr(dialog, "_sst_original_palette"):

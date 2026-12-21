@@ -1,4 +1,4 @@
-# Speed Streak 2.10.3 · Private testing build
+# Speed Streak 2.10.4 · Private testing build
 
 ## Update regular Anki on Windows
 
@@ -12,7 +12,9 @@ This test build also enables resizing, single-color pieces and review buttons by
 
 ## Compare at 1,500 cards
 
-Open **Speed Streak → Compare at 1,500 cards**. Both views use the same deterministic sample. Switch between Recent groups and Full history, press +1 card or play to 1,600. Switching views stops playback at the same count. Try Fusion, Classic and Crystal Reactor in either theme. The sample has no collection bridge and does not alter history, scores or settings.
+Open **Speed Streak → Compare at 1,500 cards**. Use the slider or type a count from 0 to 1,600. Choose Fusion, Classic or Crystal Reactor, then switch between **AnkiWeb 2.05** and **Full history**. Both use the same sample ratings. Switching views stops playback at the same count. Try **+1 card** at 1,499 or 1,500. Playback allows 800 ms per card so a normal Fusion addition can finish. The sample has no collection bridge and does not alter history, scores or settings.
+
+The baseline uses the original dark visuals from [the AnkiWeb package](https://ankiweb.net/shared/info/1237336370), build `2.05-user-requests.12` downloaded on 2026-12-20 for Anki 25.09.4. Only its two visual files are bundled as `web/ankiweb_205.css` and `web/ankiweb_205.js`. A separate frame runs them locally with the same crop and synthetic input as the new view. Original clipping or lag may be visible. Light is available on Full history. [See all nine comparison screenshots](tests/history-2104/).
 
 For real reviews, enable **Suggestion Lab → Full history → Try in reviewer**. This is off by default. The first ten groups use the existing renderer. After that, a cached canvas holds the older groups and a second canvas draws the latest group. Fusion retains rating proportions per 50-card ring. Classic fits every dot into the pane. Crystal reuses the existing facet geometry in a flat layer. Older pieces rotate together. The layers have fixed pixel dimensions, so details will blend at large counts. Rebuilding an entire layer still takes longer as the streak grows. Single-color settings still apply in review.
 
@@ -29,7 +31,9 @@ Under **Speed Streak → Suggestion Lab**, select a request for its instructions
 | [Suggestion Lab](tests/light-210/lab.png) | Compare options and try the last five seconds of the bank on a timed card. |
 | Compatibility Window | Minimize it, review a few cards and restore from the Windows taskbar. If an inline panel interferes with AMBOSS or AnkiHub, try this window. |
 
-**Session Pace** resets on leaving review. It adds unused seconds and subtracts overtime on timed sides. The marker shows the starting balance for this side. For example, taking 6s and 16s with two 10s limits gives −2s overall. The display adds no scoring rule.
+**Hourglass** uses the glass outline to transfer approximately the same visible area of sand per second. The stream ends at the rising pile. [See the 12-second sequence](tests/light-210/hourglass-progress.png).
+
+**Session Pace** displays just the label, balance, change and bar over the card. It resets on leaving review. It adds unused seconds and subtracts overtime on timed sides. The marker shows the starting balance for this side. For example, taking 6s and 16s with two 10s limits gives −2s overall. The display adds no scoring rule.
 
 **Shared Time Bank** starts at 2 minutes per visit. Each completed timed card adds 12s. At zero the streak ends and the display holds at zero. Rate the current card untimed without a reward. The next timed card gets a fresh bank.
 

@@ -2,7 +2,14 @@
 const {chromium}=require('playwright');
 const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
 const read=f=>fs.readFileSync(path.join(__dirname,'../web',f),'utf8');
-const html=read('history_check.html').replace('/*__OVERLAY_CSS__*/',()=>read('overlay.css')).replace('/*__OVERLAY_JS__*/',()=>read('overlay.js'));
+// Downloaded AnkiWeb build 2.05-user-requests.12. Guard against accidental
+// changes to this baseline, including edits shared with the working renderer.
+const sha256=file=>require('node:crypto').createHash('sha256').update(read(file).replaceAll('\r\n','\n')).digest('hex');
+assert.equal(sha256('ankiweb_205.js'),'9555c816a3efb3f4c988f13b144ee87c1a5797700ac97eac81d2260275ee6808');
+assert.equal(sha256('ankiweb_205.css'),'2af1468ca2bcd54450644741472abb9247fb6b04d3cf7a538ea5b54f8b36cb6e');
+const html=read('history_check.html').replace('/*__OVERLAY_CSS__*/',()=>read('overlay.css')).replace('/*__OVERLAY_JS__*/',()=>read('overlay.js'))
+ .replace('/*__PUBLISHED_CSS__*/',()=>read('ankiweb_205.css'))
+ .replace('/*__PUBLISHED_JS__*/',()=>read('ankiweb_205.js'));
 assert.ok(encodeURIComponent(html).length<2000000);
 (async()=>{
  const browser=await chromium.launch({channel:'msedge',headless:true});
@@ -24,23 +31,41 @@ assert.ok(encodeURIComponent(html).length<2000000);
    await p.click('#full');
    await capture(mode+'full');
    assert.equal(await pieces(),1500);
-   await p.click('#limited');
-   await capture(mode+'limited');
+   await p.click('#original');
+   await capture(mode+'published');
    assert.equal(await pieces(),0);
-   assert.equal(await p.locator(mode==='crystal'?'#acgCrystalStreak':'#acgStreak').textContent(),'1500');
+   const original=p.frameLocator('#published');
+   assert.equal(await original.locator('#speed-streak-sidebar').getAttribute('data-theme'),'midnight');
+   assert.equal(await original.locator(mode==='crystal'?'#acgCrystalStreak':'#acgStreak').textContent(),'1500');
    await p.click('#full');
-   await p.click('#next');
-   assert.equal(await pieces(),1501);
    await p.click('#theme');
    await capture(mode+'light');
+   await p.click('#original');
+   assert.equal(await p.locator('#theme').isDisabled(),true);
+   assert.equal(await original.locator('#speed-streak-sidebar').getAttribute('data-theme'),'midnight');
+   await p.click('#full');
+   assert.equal(await p.locator('#speed-streak-sidebar').getAttribute('data-theme'),'light');
    await p.click('#theme');
+   await p.click('#next');
+   assert.equal(await pieces(),1501);
    await p.click('#play');
-   await p.waitForTimeout(450);
-   await p.click('#limited');
-   const number=await p.locator(mode==='crystal'?'#acgCrystalStreak':'#acgStreak').textContent();
+   await p.waitForFunction(()=>Number(document.querySelector('#cards').value)>1501);
+   await p.click('#original');
+   const number=await original.locator(mode==='crystal'?'#acgCrystalStreak':'#acgStreak').textContent();
    assert.ok(+number>1501);
    await p.click('#full');
    assert.equal(await pieces(),+number);
+   for(const test of [0,9,49,50,100,101,500,501,1499,1600]){
+     await p.locator('#cards').evaluate((el,n)=>{el.value=n;el.dispatchEvent(new Event('input'))},test);
+     await p.waitForFunction(n=>document.querySelector('#count').value===String(n),test);
+     assert.equal(await p.locator(mode==='crystal'?'#acgCrystalStreak':'#acgStreak').textContent(),String(test));
+   }
+   await p.fill('#count','712');
+   await p.press('#count','Enter');
+   await p.click('#original');
+   assert.equal(await original.locator(mode==='crystal'?'#acgCrystalStreak':'#acgStreak').textContent(),'712');
+   await p.click('#full');
+   assert.equal(await pieces(),712);
    console.log('Comparison passed:',mode);
  }
  await p.evaluate(()=>{

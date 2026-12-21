@@ -1,6 +1,6 @@
 # 2.10 release checks
 
-Build `2.10.3`. Use the Suggestion Lab for individual feedback trials.
+Build `2.10.4`. Use the Suggestion Lab for individual feedback trials.
 
 ## Install and preserve existing data
 
@@ -11,9 +11,15 @@ Build `2.10.3`. Use the Suggestion Lab for individual feedback trials.
    survived. Check both an existing Anki profile and a fresh profile if available.
 4. After the following tests, close and reopen Anki and verify every new setting persists.
 
+## Light and timer checks
+
+1. Compare the six Light layouts with the screenshot gallery. Check that saved custom swatches still take precedence. Switch back to Dark.
+2. Watch a 12-second hourglass. The bottom fills more slowly near the wide base and the stream stops at the pile. Pause, resume, reach zero and start the next side.
+3. Try Session Pace on a light and dark card. Check the time and bar without a surrounding panel. Switch to Shared Time Bank and check its separate panel.
+
 ## Long streak comparison
 
-Open the 1,500-card check from the main menu and the Lab. Compare both modes at 1,500, 1,501 and 1,600 in Fusion, Classic and Crystal. Switch colors and themes. Close the check and verify the real streak and records are unchanged. Enable Full history separately for real reviews. Check Undo across a completed group, pause, timeout and reset.
+Open the 1,500-card check from the main menu and the Lab. Drag the slider to 0, type 1499, then add two cards. Switch between AnkiWeb 2.05 and Full history at 1,500, 1,501 and 1,600 in Fusion, Classic and Crystal. Check that playback pauses on switch, the count is preserved and only Full history offers Light. Switch colors and themes. Close the check and verify the real streak and records are unchanged. Enable Full history separately for real reviews. Check Undo across a completed group, pause, timeout and reset.
 
 ## Inline resizing
 
