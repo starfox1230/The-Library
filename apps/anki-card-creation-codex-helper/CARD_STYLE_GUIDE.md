@@ -115,7 +115,8 @@ Rules:
 - `What is the most likely diagnosis?` is the preferred pathology-image prompt. Use a more specific wording only when the task is genuinely not diagnosis retrieval, such as a named fracture, device, artifact, or labeled finding.
 - Use one diagnosis cloze.
 - Preserve this exact vertical structure: prompt, `<br><br>`, one answer cloze, `<br><br>`, then the image area. Attach the ordered Front media separately; do not type an image-count marker into `textHtml`.
-- Include the complete diagnostic image or panel set needed to make the diagnosis. Do not crop so tightly that only one small finding remains when the intended diagnosis depends on distribution, multiplicity, anatomy, or comparison.
+- Preserve every user-supplied image in full, including Notion images, screenshots and composites. Never crop within the image, split it, mask annotations or auto-zoom to hide content unless the user explicitly asks for that change. This applies to all card types and overrides generic crop guidance. Only trim clearly empty outer margins or extract the complete image from a surrounding page. When uncertain, retain the original.
+- Test rapid recognition on a phone. Keep user-supplied arrows and markings visible on the front, including diagnosis cards. They intentionally identify where to look. Ask for one quick identification, such as `Diagnosis?` or `What finding is marked?`. Never make the learner search for the abnormality. If embedded words literally name the answer, change the target or use the intact image in Extra.
 - When the source depicts the same patient's pathology with multiple complementary images, usually include all images needed to provide the full diagnostic picture rather than choosing only one representative image.
 - If an image-front card contains more than one image, the Cards Reviewer preview and APKG exporter derive a single `1/N` marker from the current ordered Front-media count and place it immediately above the first image. Card-generation workflows must not embed `1/N` in `textHtml`; this keeps the marker correct when the user adds, removes, or reorders images in the editor. The exporter removes a trailing legacy marker before inserting the computed one, so an Anki card must never contain the counter twice.
 - Never include the figure caption in the front-side image crop.
@@ -177,7 +178,7 @@ Rules:
 - Use `<br><br>` between a question stem and the cloze answer.
 - Different concepts in one sentence use different cloze numbers.
 - Multiple parts of the same concept reuse the same cloze number.
-- Do not use arrows or textual arrows.
+- Avoid arrow symbols in written prose. Preserve arrows in supplied images.
 - Do not use mid-sentence colons outside cloze syntax or hint syntax.
 - Avoid literal `<` and `>` in normal prose. Use words like `less than` or `greater than`; HTML tags are allowed.
 
@@ -256,7 +257,7 @@ Final validation checklist:
 - Goes into the `Saved Cards` deck at packaging time.
 - Valid cloze syntax.
 - One shared batch tag.
-- No arrows.
+- No arrow symbols in prose. User-supplied image arrows remain visible on the front.
 - No mid-sentence colon outside cloze syntax.
 - No semicolon gluing unrelated ideas.
 - No generic question stems.

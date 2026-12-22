@@ -106,7 +106,8 @@ When extracting or rebuilding quiz stems, preserve every stem paragraph before t
 - BoardVitals question-context screenshot images should include selected/correct labels and per-answer percentages. Do not replace this with separate peer-comparison prose in the `Extra` field.
 - For BoardVitals-derived cards, append a direct published GitHub Pages review-page link at the very end of `Extra`, after all text and images. Use the public Library URL, not `127.0.0.1` or a local file path, so the link works from AnkiMobile and other devices. The link should include the question anchor, e.g. `https://starfox1230.github.io/The-Library/apps/anki-card-creation-codex-helper/boardvitals/<date>-quiz-<quiz-id>/quiz-<quiz-id>-review.html#q17`, so the card opens the full review page scrolled directly to the source question.
 - Front-side diagnosis images must include the complete diagnostic figure or all relevant panels, while excluding figure captions.
-- Do not crop front-side diagnosis images so tightly that distribution, multiplicity, anatomy, or comparison information is lost.
+- Preserve the full extent and aspect ratio of user-supplied images in thumbnails, previews, Front, Extra and exports. Unless the user explicitly asks, never crop into an image, hide annotations, clip edges using HTML or CSS, or apply automatic zoom. Only trim clearly empty outer margins or isolate a complete image from the surrounding page. Retain the original if uncertain. If an embedded caption reveals the answer, place the intact image in Extra.
+- Before delivery, verify the entire image fits in the default phone view, user-supplied arrows remain visible on the front, and the packaged note contains no clipping or zoom overrides. Allow manual zoom.
 - Captions may inform card creation, but caption text should not appear in the front-side `Text` field.
 
 ## Build Rules

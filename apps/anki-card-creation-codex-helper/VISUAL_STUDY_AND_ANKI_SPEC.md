@@ -51,6 +51,8 @@ External image search is a later phase. Do not silently substitute online images
 
 ## PDF Figure and Panel Handling
 
+The panel extraction rules below apply to figures embedded in textbook pages. Preserve each user-supplied image intact, including Notion images, screenshots and composites. Only remove clearly empty surrounding margins or isolate a whole image from a page. Never cut into an image, mask annotations or auto-zoom unless explicitly requested. Show the full image proportionally in the feed, Discover, previews and exports.
+
 - Treat a textbook figure and its individual image panels as different things. The daily feed must present each diagnostic radiograph, CT image, MR image, ultrasound image, photograph, or independently interpretable schematic panel as its own tightly cropped feed item in stable caption order. A shared figure number or caption is not permission to combine panels.
 - Do not add a redundant complete composite to the feed when its component diagnostic panels have been extracted. Preserve the complete source figure privately for provenance and source-page reconstruction.
 - A combined feed item is permitted only when the source is genuinely one coherent visual whose meaning depends on the side-by-side relationship, such as a single comparative schematic with shared labels. Record that exception explicitly as `kind: comparison diagram`; do not use the exception for multi-view diagnostic imaging.
@@ -59,7 +61,7 @@ External image search is a later phase. Do not silently substitute online images
 - Never crop away anatomy, distribution, multiplicity, comparison information, or another panel required for diagnosis.
 - Crop to the visual boundary. Never include page headings, body prose, bullets, captions, page numbers, neighboring images, or decorative page whitespace in a diagnostic image. Text that explains the image belongs in the item's `Caption`, `What to notice`, or provenance metadata—not in the crop.
 - Embedded labels or annotations that are part of a diagram or image are allowed only when they are integral to that source panel. This exception must be declared; it never permits surrounding textbook prose.
-- Annotated or answer-revealing versions belong in `Extra` unless the prompt explicitly asks about the indicated structure or finding.
+- Keep user-supplied arrows and markings on the front. They intentionally cue the target for rapid identification on a phone. A short diagnosis prompt is enough. Avoid visual search tasks. For textbook or quiz explanations, reserve answer-revealing versions for `Extra` unless the question asks about a marked finding.
 
 Every extraction manifest must identify `sourceFigureId`, `sourcePanelIndex`, and `sourcePanelCount` for every item and must attest `qa.singleSourcePanel: true` and `qa.noSurroundingPageText: true`. For a figure with N diagnostic panels, the manifest must contain N corresponding feed items. Missing or duplicate panel indices are a failed extraction, not an acceptable partial feed.
 
