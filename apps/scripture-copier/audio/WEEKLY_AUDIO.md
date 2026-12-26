@@ -23,7 +23,7 @@ Use PowerShell in apps/scripture-copier. Set $week to the chronological week num
     $py = "$HOME/Documents/Read to Me/.venv/Scripts/python.exe"
     & $py audio/render.py $week --mode context --phonemes
 
-Use one fresh gpt-6.3-astra sub-agent at low reasoning effort per missing week for the seven drafts and pronunciation suggestions. If unavailable, use gpt-6.2-sol at low effort. If neither is available, finish the drafts in the parent. Report the actual model and effort used for audio, including any fallback, separately from the main task model.
+Use one fresh gpt-6.2-sol sub-agent at medium reasoning effort per missing week for the seven drafts and pronunciation suggestions. If that agent is unavailable, finish the drafts in the parent. Report the actual model and effort used for audio, including any fallback, separately from the main task model.
 
 Give the agent the absolute worktree path, the writing instructions below and the command above. Ask it to read the weekly context once. The output includes local Kokoro defaults for new candidates from both translations. Ignore ordinary words and preserve saved entries. Request exact spellings and Kokoro-compatible English IPA only for clear errors. Flag uncertain names for review. Have the agent write only audio/2027/week-NN.json and return just the pronunciation suggestions, uncertainties and any source issues. No quiz editing, scheduling, rendering, Git operations or further delegation.
 
