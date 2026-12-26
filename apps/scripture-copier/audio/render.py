@@ -194,7 +194,7 @@ def catalog(year=ROOT / str(YEAR), expired=None):
     read.cache_clear()
 
 
-def build(week, mode):
+def build(week, mode, *, phonemes=False):
     base = ROOT / str(YEAR) / f"week-{week:02}.json"
     days = list(material(week))
     if mode == "context":
@@ -205,8 +205,20 @@ def build(week, mode):
         for _, _, _, versions in days:
             for text in versions.values():
                 candidates.update(re.findall(r"\b[A-Z][a-zæ]{2,}\b", text))
+        saved = read(ROOT / "pronunciations.json")
+        new = sorted(candidates - saved.keys())
         print("Review possible new names in both translations")
-        print(", ".join(sorted(candidates - read(ROOT / "pronunciations.json").keys())))
+        if phonemes:
+            import narrate
+            tokenizer = narrate.engine().tokenizer
+            lang = "en-gb" if narrate.preferences()[0].startswith("b") else "en-us"
+            print("Local Kokoro defaults (includes ordinary words)")
+            for term in new:
+                print(term, tokenizer.phonemize(term, lang))
+            print("Already covered by saved pronunciations")
+            print(", ".join(sorted(candidates & saved.keys())))
+        else:
+            print(", ".join(new))
         return
     import narrate
     import soundfile as sf
@@ -244,5 +256,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("week", type=int, choices=range(1, 53), metavar="WEEK")
     parser.add_argument("--mode", choices=("context", "prepare", "render"), default="render")
+    parser.add_argument("--phonemes", action="store_true", help="Show local Kokoro defaults in the writing context")
     args = parser.parse_args()
-    build(args.week, args.mode)
+    if args.phonemes and args.mode != "context":
+        parser.error("--phonemes requires --mode context")
+    build(args.week, args.mode, phonemes=args.phonemes)

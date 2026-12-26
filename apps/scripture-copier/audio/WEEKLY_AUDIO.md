@@ -21,9 +21,11 @@ Use PowerShell in apps/scripture-copier. Set $week to the chronological week num
     $env:PYTHONIOENCODING = "utf-8"
     $env:PYTHONDONTWRITEBYTECODE = "1"
     $py = "$HOME/Documents/Read to Me/.venv/Scripts/python.exe"
-    & $py audio/render.py $week --mode context
+    & $py audio/render.py $week --mode context --phonemes
 
-Delegate only the seven drafts and name review to one low-effort gpt-6-luna sub-agent per missing week, using a fresh context. If unavailable use the least costly available Luna at low effort, or do the drafts yourself if no delegation is available. Give it the absolute worktree path and the instructions below. It can run the context command once. It should only write audio/2027/week-NN.json, report proposed name corrections and stop. No quiz editing, scheduling, rendering, git operations or further delegation. Keep the parent responsible for quality and publication.
+Use one fresh gpt-6.3-astra sub-agent at low reasoning effort per missing week for the seven drafts and pronunciation suggestions. If unavailable, use gpt-6.2-sol at low effort. If neither is available, finish the drafts in the parent. Report the actual model and effort used for audio, including any fallback, separately from the main task model.
+
+Give the agent the absolute worktree path, the writing instructions below and the command above. Ask it to read the weekly context once. The output includes local Kokoro defaults for new candidates from both translations. Ignore ordinary words and preserve saved entries. Request exact spellings and Kokoro-compatible English IPA only for clear errors. Flag uncertain names for review. Have the agent write only audio/2027/week-NN.json and return just the pronunciation suggestions, uncertainties and any source issues. No quiz editing, scheduling, rendering, Git operations or further delegation.
 
 ## Writing instructions
 
@@ -43,7 +45,7 @@ Create a standalone, roughly one-minute lesson of 130–210 words for children w
 
 ## Review and publication
 
-The parent agent must independently check all seven dates against the exact daily sections and relevant manual guidance. Confirm that Monday has no recap and every later recap stops before the day’s first verse. Correct mistakes before rendering. Review names in both translations and the scripts against audio/pronunciations.json. Compare the engine's default tokenizer output with the intended pronunciation. Add only supported corrections using Kokoro-compatible English IPA. Keep useful old entries. Leave unsure names natural and flag them for listening. Do not change the user's global Read to Me dictionary or the canonical scripture text.
+The parent agent must independently check all seven dates against the exact daily sections and relevant manual guidance. Confirm that Monday has no recap and every later recap stops before the day’s first verse. Correct mistakes before rendering. Review names in both translations and the scripts against audio/pronunciations.json. Compare the engine's default tokenizer output with the intended pronunciation. Before accepting corrections, test them with render.speech_input on an actual sentence containing each name. Confirm that the local tokenizer accepts the symbols and the intended replacement appears in the output. Listen to the corrected names in context. Omit or fix unsupported suggestions before rendering the week. Keep useful old entries. Leave unsure names natural and flag them for listening. Do not change the user's global Read to Me dictionary or the canonical scripture text.
 
     & $py audio/render.py $week
     & $py audio/check.py --decode
