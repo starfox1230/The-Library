@@ -31,6 +31,37 @@ def save(path, obj):
     path.write_text(json.dumps(obj, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def spoken_book(book):
+    return re.sub(r"^[123] ", lambda m: ["First ", "Second ", "Third "][int(m[0][0])-1], book)
+
+
+def weekly_reading(wk):
+    if wk.get("note"):
+        return "the assigned readings for " + wk["note"].split(" · ")[0]
+    parts = []
+    for source in wk["readings"]:
+        name = spoken_book(source["display"])
+        first, last = source["chapStart"], source["chapEnd"]
+        span = f"chapter {first}" if first == last else f"chapters {first} through {last}"
+        parts.append(f"{name} {span}")
+    if len(parts) <= 2:
+        return " and ".join(parts)
+    return ", ".join(parts[:-1]) + ", and " + parts[-1]
+
+
+def intro_text(week, date, recap, announcement):
+    wk = read(APP / f"cfm-schedule-{YEAR}.json")[week-1]
+    day = dt.date.fromisoformat(date)
+    if date == wk["start"]:
+        if recap != "":
+            raise ValueError(f"Leave the first day's recap empty for {date}")
+    elif not recap.strip():
+        raise ValueError(f"Missing recap for {date}")
+    suffix = "th" if 11 <= day.day <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(day.day % 10, "th")
+    opening = f"Today is {day:%A}, {day:%B} {day.day}{suffix}, {day.year}. This week covers {weekly_reading(wk)}."
+    return "\n\n".join(part for part in (opening, recap.strip(), announcement) if part)
+
+
 def reference(refs):
     ranges = []
     for book, chapter, verse in refs:
@@ -41,7 +72,7 @@ def reference(refs):
     labels, spoken = [], []
     for book, chapter, start, end in ranges:
         labels.append(f"{book} {chapter}:{start}" + (f"–{end}" if start != end else ""))
-        name = re.sub(r"^[123] ", lambda m: ["First ", "Second ", "Third "][int(m[0][0])-1], book)
+        name = spoken_book(book)
         unit = "section" if book == "Doctrine and Covenants" else "chapter"
         span = f"verses {start} through {end}" if start != end else f"verse {start}"
         spoken.append(f"{name}, {unit} {chapter}, {span}")
@@ -194,10 +225,11 @@ def build(week, mode):
         if mode == "prepare":
             continue
         item = scripts[date]
-        if item["reference"] != label or not item["intro"].strip() or not item["family"].strip():
+        if item["reference"] != label or not item["family"].strip():
             raise ValueError(f"Review assignment and scripts for {date} ({label})")
-        intro = clip(item["intro"] + "\n\n" + announcement, dictionary)
-        entry = {"reference": label, "intro": item["intro"] + "\n\n" + announcement,
+        text = intro_text(week, date, item["intro"], announcement)
+        intro = clip(text, dictionary)
+        entry = {"reference": label, "intro": text,
                  "family": item["family"], "readingStart": round(sf.info(intro).duration, 3)}
         for version, audio in recordings.items():
             entry[version] = encode([intro, audio], ROOT / "tracks" / f"{date}-{version}.mp3")

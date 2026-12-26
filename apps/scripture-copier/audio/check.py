@@ -2,7 +2,7 @@
 import datetime as dt
 import hashlib
 import sys
-from render import ROOT, YEAR, material, read
+from render import ROOT, YEAR, intro_text, material, read
 
 
 def check(root=ROOT):
@@ -25,7 +25,7 @@ def check(root=ROOT):
         for date, reference, announcement, versions in days:
             source, day = scripts[date], tracks[date]
             assert day["reference"] == source["reference"] == reference, date
-            assert day["intro"] == source["intro"] + "\n\n" + announcement, date
+            assert day["intro"] == intro_text(int(week), date, source["intro"], announcement), date
             assert day["family"] == source["family"], date
             assert 0 < day["readingStart"] < min(day[k]["seconds"] for k in versions)
             for kind in (*versions, "Family"):

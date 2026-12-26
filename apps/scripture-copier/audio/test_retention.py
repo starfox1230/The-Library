@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from prune import cutoff, prune
-from render import YEAR, catalog, material, read, save
+from render import YEAR, catalog, intro_text, material, read, save
 
 
 class RetentionTests(unittest.TestCase):
@@ -25,8 +25,9 @@ class RetentionTests(unittest.TestCase):
             tracks.mkdir()
             scripts, manifest = {}, {}
             for day, ref, announcement, versions in material(1):
-                scripts[day] = dict(reference=ref, intro="Intro", family="Family")
-                row = manifest[day] = dict(reference=ref, intro="Intro\n\n" + announcement,
+                recap = "" if not scripts else "Earlier this week."
+                scripts[day] = dict(reference=ref, intro=recap, family="Family")
+                row = manifest[day] = dict(reference=ref, intro=intro_text(1, day, recap, announcement),
                                            family="Family", readingStart=3)
                 for key in (*versions, "Family"):
                     name = f"{day}-{key if key != 'Family' else 'family'}.mp3"
