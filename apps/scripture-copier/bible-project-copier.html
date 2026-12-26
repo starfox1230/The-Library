@@ -139,7 +139,7 @@
       <h1 id="dropdown-btn">Bible Project Copier ▾</h1>
       <div id="dropdown-menu" class="dropdown-menu">
         <a href="index.html">Scripture Copier</a>
-        <a href="cfm.html">Come Follow Me</a>
+        <a href="cfm-2027.html">Come Follow Me 2027</a>
       </div>
     </div>
 
@@ -421,7 +421,9 @@
     // ============================================================
 
     volumeOrder.forEach(v => volSel.add(new Option(v.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), v)));
-    volSel.value = 'old-testament';
+    const guide = new URLSearchParams(location.search);
+    volSel.value = guide.get('volume') === 'new-testament' || (!guide.has('volume') && new Date() >= new Date(2026,11,28))
+      ? 'new-testament' : 'old-testament';
 
     volSel.addEventListener('change', () => {
       populateStartVideos();
@@ -451,7 +453,18 @@
       let defaultIdx = 0;
       const now = new Date();
       const isInSeason = now >= seasonStart && now <= seasonEnd;
-      if (isInSeason && volSel.value === 'old-testament') {
+      if (volSel.value === 'new-testament' && guide.has('book')) {
+        const book = guide.get('book');
+        const chapter = Number(guide.get('chapter'));
+        const secondPart = {matthew:14, john:13, luke:10, acts:13, romans:5, revelation:12}[book];
+        const part = chapter >= secondPart ? 'Part 2' : 'Part 1';
+        const key = /^[123]john$/.test(book) ? '13john' : book;
+        const match = list.findIndex(item => {
+          const title = item.display.toLowerCase().replace(/[^a-z0-9]/g,'');
+          return title.includes(key + 'summary') && (!secondPart || item.display.includes(part));
+        });
+        if (match >= 0) defaultIdx = match;
+      } else if (isInSeason && volSel.value === 'old-testament') {
         const wk = currentCfmWeek(now);
         defaultIdx = recommendedIndexForWeek(list, wk);
       } else {

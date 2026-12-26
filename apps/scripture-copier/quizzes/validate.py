@@ -16,10 +16,19 @@ FORBIDDEN = re.compile(r'\b(?:all|none) of the above\b', re.I)
 def fail(message):
     raise ValueError(message)
 
+def load_schedule():
+    weeks = []
+    for year in (2026, 2027):
+        weeks.extend(json.loads((APP / f'cfm-schedule-{year}.json').read_text(encoding='utf-8')))
+    return weeks
+
+SCHEDULE = load_schedule()
+LINK_BASES = {r['display']: r['linkBase'] for w in SCHEDULE for r in w.get('readings', [])}
+
 def assignments():
-    schedule = json.loads((APP / 'cfm-schedule-2026.json').read_text(encoding='utf-8'))
     result = {}
-    for week in schedule:
+    for week in SCHEDULE:
+        days = [[] for _ in range(7)]
         flat = []
         for reading in week.get('readings', []):
             book = json.loads((APP / 'data' / reading['volume'] / f"{reading['book']}.json").read_text(encoding='utf-8'))
@@ -27,12 +36,17 @@ def assignments():
                 found = next((item for item in book['chapters'] if item['number'] == chapter), None)
                 if found is None:
                     fail(f'missing source chapter {reading["book"]} {chapter}')
-                flat.extend((reading['display'], chapter, verse) for verse in range(1, len(found['verses']) + 1))
+                target = days[reading['day']] if 'day' in reading else flat
+                for span in reading.get('verses', f"1-{len(found['verses'])}").split(','):
+                    bounds = list(map(int, span.split('-')))
+                    if not 1 <= bounds[0] <= bounds[-1] <= len(found['verses']):
+                        fail(f"Invalid verse range {reading}")
+                    target.extend((reading['display'], chapter, verse) for verse in range(bounds[0], bounds[-1] + 1))
         start = dt.date.fromisoformat(week['start'])
         for offset in range(7):
             count = len(flat) // 7 + (offset < len(flat) % 7)
             begin = offset * (len(flat) // 7) + min(offset, len(flat) % 7)
-            result[(start + dt.timedelta(days=offset)).isoformat()] = flat[begin:begin + count]
+            result[(start + dt.timedelta(days=offset)).isoformat()] = days[offset] or flat[begin:begin + count]
     return result
 
 def validate(path, daily):
@@ -43,8 +57,6 @@ def validate(path, daily):
     if set(doc.get('levels', {})) != set(LEVELS):
         fail(f'{path}: expected exactly three levels')
     assigned = daily[date]
-    schedule = json.loads((APP / 'cfm-schedule-2026.json').read_text(encoding='utf-8'))
-    link_bases = {r['display']: r['linkBase'] for w in schedule for r in w.get('readings', [])}
     ids, stems = set(), set()
     for level in LEVELS:
         questions = doc['levels'][level]
@@ -78,7 +90,7 @@ def validate(path, daily):
             last = (book, int(end_chapter or chapter), int(end_verse or verse))
             if first not in assigned or last not in assigned or assigned.index(first) > assigned.index(last):
                 fail(f'{path}: source outside daily assignment in {q["id"]}')
-            expected = f'https://www.churchofjesuschrist.org/study/scriptures/{link_bases[book]}/{chapter}.{verse}?lang=eng'
+            expected = f'https://www.churchofjesuschrist.org/study/scriptures/{LINK_BASES[book]}/{chapter}.{verse}?lang=eng'
             if source.get('url') != expected:
                 fail(f'{path}: source URL mismatch in {q["id"]}')
     if date >= QUALITY_START:

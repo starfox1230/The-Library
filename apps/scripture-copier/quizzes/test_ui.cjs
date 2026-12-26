@@ -6,18 +6,18 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const root = __dirname;
-const url = process.env.CFM_TEST_URL || 'http://localhost:8765/apps/scripture-copier/cfm-2026.html';
-const reviewDates = (process.env.CFM_TEST_DATES || '2026-10-07,2026-10-08,2026-10-09,2026-10-10,2026-10-11')
+const url = process.env.CFM_TEST_URL || 'http://localhost:8765/apps/scripture-copier/cfm-2027.html';
+const reviewDates = (process.env.CFM_TEST_DATES || '2026-12-29,2026-12-30,2026-12-31,2027-01-01,2027-01-02,2027-01-03')
   .split(',').map(date => date.trim()).filter(Boolean);
 const edge = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const executablePath = process.env.CFM_BROWSER_PATH || (process.platform === 'win32' && fs.existsSync(edge) ? edge : undefined);
 
 async function selectDate(page, date) {
-  await page.locator('#day-info').getByText('Today\'s date:').waitFor();
+  await page.locator('#day-info').getByText('Reading date:').waitFor();
   await page.locator('#date-input').fill(date);
   await page.locator('#date-input').dispatchEvent('change');
   const [year, month, day] = date.split('-');
-  await page.locator('#day-info').getByText(`Today's date: ${month}/${day}/${year}`, { exact: true }).waitFor();
+  await page.locator('#day-info').getByText(`Reading date: ${month}/${day}/${year}`, { exact: true }).waitFor();
 }
 
 async function playLevel(page, level, date, quitEarly = false) {
@@ -48,7 +48,7 @@ async function playLevel(page, level, date, quitEarly = false) {
   }
   if (quitEarly) {
     await dialog.getByRole('button', { name: '✕ Close' }).click();
-    assert.equal(await page.locator('#day-info').textContent().then(x => x.includes('09/27/2026')), true);
+    assert.equal(await page.locator('#day-info').textContent().then(x => x.includes('12/28/2026')), true);
     assert.equal(await dialog.isHidden(), true);
   } else {
     assert.match(await dialog.locator('.cfm-quiz__score').textContent(), level === 'high-school' ? /9 \/ 10/ : /10 \/ 10/);
@@ -135,12 +135,12 @@ async function checkExports(page, context, date, width) {
       const page = await context.newPage();
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(url);
-      await selectDate(page, '2026-09-27');
+      await selectDate(page, '2026-12-28');
       await page.locator('#play-quiz').waitFor({ state: 'visible' });
-      await checkExports(page, context, '2026-09-27', width);
+      await checkExports(page, context, '2026-12-28', width);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, `overflow at ${width}`);
       assert.equal(await page.evaluate(() => innerWidth), width, 'content must not expand the mobile layout viewport');
-      assert.match(await page.locator('#manual-links a').getAttribute('href'), /week|2026\/39/);
+      assert.match(await page.locator('#manual-links a').getAttribute('href'), /new-testament-2027\/01\?lang=eng/);
       await page.locator('#toggle-btn').click();
       assert.equal(await page.locator('#toggle-btn').textContent(), 'Show Verses');
       await page.locator('#toggle-btn').click();
@@ -150,17 +150,17 @@ async function checkExports(page, context, date, width) {
       await page.locator('#mode-day').click();
       await page.locator('#play-quiz').waitFor({ state: 'visible' });
       if (width === 390) {
-        await playLevel(page, 'kid', '2026-09-27', true);
-        await playLevel(page, 'kid', '2026-09-27');
-        await playLevel(page, 'high-school', '2026-09-27');
-        await playLevel(page, 'expert', '2026-09-27');
+        await playLevel(page, 'kid', '2026-12-28', true);
+        await playLevel(page, 'kid', '2026-12-28');
+        await playLevel(page, 'high-school', '2026-12-28');
+        await playLevel(page, 'expert', '2026-12-28');
       } else {
-        await selectDate(page, '2026-10-04');
-        await playLevel(page, 'expert', '2026-10-04');
+        await selectDate(page, '2027-01-03');
+        await playLevel(page, 'expert', '2027-01-03');
         await page.locator('#prev-btn').click();
-        assert.match(await page.locator('#day-info').textContent(), /10\/03\/2026/);
+        assert.match(await page.locator('#day-info').textContent(), /01\/02\/2027/);
       }
-      // Exercise the corrected bank and every future prepared date, not only the original sample.
+      // Exercise all three exports and levels for each requested date.
       for (const date of reviewDates) {
         await selectDate(page, date);
         await checkExports(page, context, date, width);
