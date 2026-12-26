@@ -1,6 +1,18 @@
 # Come Follow Me weekly audio
 
-Run this alongside the Friday quiz workflow from current origin/main. Week numbers use chronological positions in cfm-schedule-2027.json. The first week starts December 28, 2026. Process every week intersecting the quiz horizon, including a missing current week even when its quizzes already exist. Build seven days at a time. Skip published weeks that validate unless the user requested a change or a specific defect is confirmed. Keep old files available.
+Run this alongside the Friday quiz workflow from current origin/main. Week numbers use chronological positions in cfm-schedule-2027.json. The first week starts December 28, 2026. Process every week intersecting the quiz horizon, including a missing current week even when its quizzes already exist. Build seven days at a time. Skip published weeks that validate unless the user requested a change or a specific defect is confirmed. Retain one calendar month of audio plus all upcoming dates. Keep every written lesson, quiz, transcript and pronunciation entry.
+
+## Every Friday, including cleanup-only runs
+
+After rendering any new weeks, run these commands from apps/scripture-copier. Run them even when no new scripts or quizzes are due. Use the computer's local date for retention, never the last date prepared in advance.
+
+    python audio/prune.py
+    python audio/prune.py --apply
+    python audio/check.py
+
+The preview and cleanup use the same date in the previous calendar month, clamped to the month's last day. Keep that date and all later ones. The script removes older daily MP3s, refreshes partial weeks and the catalog, and deletes empty track manifests. It also removes identical generated local MP3 copies in the matching Read to Me course/week folder and old temporary Kokoro clips in the dedicated CFM cache. Leave personal edits, text, and unrelated files alone. Do not regenerate expired dates. Never rewrite Git history.
+
+Include tracked deletions and catalog changes in the scoped commit even when cleanup is the only change. Verify the published catalog and the expired date label, then check playback on a retained date. Report removed dates. If no recordings remain, verify the expired state and skip playback.
 
 ## Prepare one week
 
@@ -31,4 +43,4 @@ The parent must independently check all seven pairs against the exact daily sect
 
 The renderer uses the local Read to Me voice and base rate (normally Heart at 1×), reuses cached clips and needs ffmpeg on PATH. It builds KJV and NRSVue from the app's exact verse text without verse numbers. The optional intro ends with the day's reference. Family is a separate lesson. The playback offset skips the entire intro. Check the opening, the transition and difficult names by listening. Confirm all seven dates, 21 decoded files, no verse numbers, and the two translations. Generated MP3s and the catalog are public app content. Keep caches and personal files out of git.
 
-Serve the app with an HTTP range server for browser testing. Set CFM_BASE to the app directory URL with a trailing slash and NODE_PATH to Playwright, then run node audio/test_player.cjs. Run the quiz checks too. Include the new week's source, tracks manifest, catalog, MP3s and any reviewed dictionary additions in the same scoped main push as the quizzes. Wait for Pages. Check the live catalog, all new audio links, and play samples of all three modes for a newly published date. The Pages builder automatically moves older tracks to revision-pinned GitHub URLs to stay within the site budget. Report missing audio or a failed publication explicitly.
+Serve the app with an HTTP range server for browser testing. Set CFM_BASE to the app directory URL with a trailing slash and NODE_PATH to Playwright, then run node audio/test_player.cjs. Run the quiz checks too. Include the new week's source, tracks manifest, catalog, MP3s and any reviewed dictionary additions in the same scoped main push as the quizzes. Wait for Pages. Check the live catalog, all new audio links, and play samples of all three modes for a newly published date. The Pages builder automatically moves retained tracks over the Pages budget to revision-pinned GitHub URLs to stay within the site budget. Report missing audio or a failed publication explicitly.

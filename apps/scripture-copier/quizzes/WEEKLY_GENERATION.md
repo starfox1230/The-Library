@@ -4,7 +4,7 @@ This is the durable instruction set for the Friday Codex run. The app at `apps/s
 
 ## Friday run
 
-Also follow [weekly audio](../audio/WEEKLY_AUDIO.md) for the same date window. Check missing audio independently of whether any quiz is missing. Publish both together. The audio must omit verse numbers before individual verses.
+Also follow [weekly audio](../audio/WEEKLY_AUDIO.md) for the same date window. Check missing audio independently of whether any quiz is missing. Run the monthly retention cleanup every Friday, even with no generation due. Publish both together, including expired audio deletions. The audio must omit verse numbers before individual verses.
 
 1. Work in The-Library repository. Read its `AGENTS.md`, `apps/scripture-copier/AGENTS.md`, this file, `cfm-schedule-2027.json`, `cfm-2027.html`, and `quizzes/validate.py`. Inspect `git status` and protect unrelated changes. Pull or fetch current `main` before authoring; resolve any overlap rather than overwriting work.
 2. Find the upcoming daily dates without quiz files. Cover every day from the run date through the Sunday **after** the next scheduled Friday run. A little overlap is fine; do not rewrite a valid existing day.

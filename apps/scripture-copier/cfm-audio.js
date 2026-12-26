@@ -188,8 +188,13 @@
     toggle.textContent = 'Loading audio…';
     try {
       published ??= json(catalog);
-      const file = (await published)[week];
+      const index = await published;
       if (selection !== active) return;
+      if (index.expiredThrough && date <= index.expiredThrough) {
+        toggle.textContent = 'Audio expired';
+        return;
+      }
+      const file = index[week];
       if (!file) {
         toggle.textContent = 'Audio coming soon';
         return;

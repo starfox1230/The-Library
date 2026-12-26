@@ -146,14 +146,21 @@ def encode(files, target):
             "revision": hashlib.sha256(target.read_bytes()).hexdigest()[:12]}
 
 
-def catalog():
-    year = ROOT / str(YEAR)
-    entries = {}
+def expired_through(year):
+    path = year / "catalog.json"
+    return read(path).get("expiredThrough", "") if path.exists() else ""
+
+
+def catalog(year=ROOT / str(YEAR), expired=None):
+    if expired is None:
+        expired = expired_through(year)
+    entries = {"expiredThrough": expired} if expired else {}
     for path in sorted(year.glob("week-??.tracks.json")):
         week = int(path.name[5:7])
         version = hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:12]
         entries[week] = f"{path.name}?v={version}"
     save(year / "catalog.json", entries)
+    read.cache_clear()
 
 
 def build(week, mode):
@@ -178,7 +185,10 @@ def build(week, mode):
         raise ValueError("Script dates must match the seven assignments in order")
     print("Kokoro", narrate.preferences(), flush=True)
     manifest = {}
+    expired = expired_through(base.parent)
     for date, label, announcement, versions in days:
+        if date <= expired:
+            continue
         print(date, label, flush=True)
         recordings = {v: clip(t, dictionary) for v, t in versions.items()}
         if mode == "prepare":
