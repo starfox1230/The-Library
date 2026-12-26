@@ -34,6 +34,17 @@ def excluded(name):
         return True
     return False
 
+def archived_scripture_audio(names, budget=20_000_000):
+    # Keep the newest files on Pages. The usual rewrite() step points older
+    # manifest entries at the same revision on GitHub instead of dropping them.
+    archived = set()
+    for name in sorted(names, reverse=True):
+        if name.startswith('apps/scripture-copier/audio/tracks/') and name.endswith('.mp3'):
+            budget -= (ROOT / name).stat().st_size
+            if budget < 0:
+                archived.add(name)
+    return archived
+
 def rewrite(text, name, omitted, revision):
     def target(value):
         decoded = html.unescape(value)
@@ -70,7 +81,7 @@ def main():
     entries = subprocess.check_output(['git', 'ls-files', '--stage', '-z'], cwd=ROOT).decode().split('\0')
     # Gitlinks are unpopulated submodules in the normal Actions checkout.
     names = [entry.split('\t', 1)[1] for entry in entries if entry and not entry.startswith('160000 ')]
-    omitted = {n for n in names if excluded(n)}
+    omitted = {n for n in names if excluded(n)} | archived_scripture_audio(names)
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     output.mkdir(parents=True)
     size = 0

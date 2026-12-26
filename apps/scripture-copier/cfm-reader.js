@@ -1,8 +1,8 @@
 document.addEventListener('DOMContentLoaded', async () => {
     const course = document.documentElement.dataset.course;
     const params = new URLSearchParams(location.search);
-    // Keep existing bookmarks and NFC tags working when the new course begins.
-    if (course === '2026' && !params.has('archive') && new Date() >= new Date(2026, 11, 28)) {
+    // Keep existing bookmarks and NFC tags pointed at the active course.
+    if (course === '2026' && !params.has('archive')) {
       location.replace('cfm-2027.html' + location.search + location.hash);
       return;
     }
@@ -862,6 +862,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function render(){
       const request = ++renderId;
+      window.CFMAudio?.select(viewMode === 'day' ? toISODate(currentDate) : null, cw + 1, currentBibleVersion);
       copyBtn.disabled = true;
       let week;
       try {

@@ -1,0 +1,34 @@
+# Come Follow Me weekly audio
+
+Run this alongside the Friday quiz workflow from current origin/main. Week numbers use chronological positions in cfm-schedule-2027.json. The first week starts December 28, 2026. Process every week intersecting the quiz horizon, including a missing current week even when its quizzes already exist. Build seven days at a time. Skip published weeks that validate unless the user requested a change or a specific defect is confirmed. Keep old files available.
+
+## Prepare one week
+
+Use PowerShell in apps/scripture-copier. Set $week to the chronological week number. The context command prints the local manual and the complete week in seven dated sections. It shares the quiz validator's daily assignments, including holiday exceptions. Each section is the day's reading and together they form the week's context. The original copy action supplies the same material.
+
+    $env:PYTHONIOENCODING = "utf-8"
+    $env:PYTHONDONTWRITEBYTECODE = "1"
+    $py = "$HOME/Documents/Read to Me/.venv/Scripts/python.exe"
+    & $py audio/render.py $week --mode context
+
+Delegate only the seven drafts and name review to one low-effort gpt-6-luna sub-agent per missing week, using a fresh context. If unavailable use the least costly available Luna at low effort, or do the drafts yourself if no delegation is available. Give it the absolute worktree path and the instructions below. It can run the context command once. It should only write audio/2027/week-NN.json, report proposed name corrections and stop. No quiz editing, scheduling, rendering, git operations or further delegation. Keep the parent responsible for quality and publication.
+
+## Writing instructions
+
+Use the week-01.json schema. Write a single UTF-8 JSON object with seven dates in order. Each date needs reference (the exact printed reference including en dashes), intro and family. Both scripts are original spoken prose. Use natural pauses, no Markdown headings, numbered lists, stage directions, citations or verse labels. The renderer handles the reference announcement and the full scripture. Never generate or paraphrase the passage to feed the reading track.
+
+For each date, first identify the last event of yesterday, the first and final lines for today, and the first line of tomorrow if available. Keep these notes private. Check the current day against both the verse range and the date before writing.
+
+* Adult intro. In about 65–110 words, orient a listener joining today. Recap the story so far this week, providing names, relationships and roles as they matter. On Monday open the week with the setting, main people, and an idea from the manual. When yesterday ended halfway through a speech, event or sentence, explain exactly where we paused and who is speaking. Mark changes in book or narrator. Give one specific thing to listen for without telling the outcome. Stop before the automatically spoken reference. Do not say the passage has ended at an event from a different day.
+* Family. Create a standalone, roughly one-minute lesson of 130–210 words for children who know nothing about the passage. Introduce the characters, retell enough of the day's own event for a child to picture it, and teach one idea anchored in the manual, especially Ideas for Teaching Children. When the manual is sparse, draw one fair, concrete lesson from the day's verses. Vary the openings, questions, activities and endings across all seven days. Try a tiny mystery, a role to act, a sound to imagine, a choice between two realistic responses, a memory or a question with time to think. Choose just what fits. Avoid a repeated activity template or forced object lessons. Give the parent a useful example and the child a real choice. Handle illness, infertility, grief and other sensitive material gently. Never promise a specific outcome for praying. Do not reread the chapter or append a separate adult recap.
+
+## Review and publication
+
+The parent must independently check all seven pairs against the exact daily sections and relevant manual guidance. Correct mistakes before rendering. Review names in both translations and the scripts against audio/pronunciations.json. Compare the engine's default tokenizer output with the intended pronunciation. Add only supported corrections using Kokoro-compatible English IPA. Keep useful old entries. Leave unsure names natural and flag them for listening. Do not change the user's global Read to Me dictionary or the canonical scripture text.
+
+    & $py audio/render.py $week
+    & $py audio/check.py --decode
+
+The renderer uses the local Read to Me voice and base rate (normally Heart at 1×), reuses cached clips and needs ffmpeg on PATH. It builds KJV and NRSVue from the app's exact verse text without verse numbers. The optional intro ends with the day's reference. Family is a separate lesson. The playback offset skips the entire intro. Check the opening, the transition and difficult names by listening. Confirm all seven dates, 21 decoded files, no verse numbers, and the two translations. Generated MP3s and the catalog are public app content. Keep caches and personal files out of git.
+
+Serve the app with an HTTP range server for browser testing. Set CFM_BASE to the app directory URL with a trailing slash and NODE_PATH to Playwright, then run node audio/test_player.cjs. Run the quiz checks too. Include the new week's source, tracks manifest, catalog, MP3s and any reviewed dictionary additions in the same scoped main push as the quizzes. Wait for Pages. Check the live catalog, all new audio links, and play samples of all three modes for a newly published date. The Pages builder automatically moves older tracks to revision-pinned GitHub URLs to stay within the site budget. Report missing audio or a failed publication explicitly.
