@@ -22,6 +22,10 @@ const edge = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
       await page.clock.setFixedTime(new Date(year, month - 1, day, 12));
       await page.goto(base + 'cfm-2026.html?check=audio');
       await page.waitForURL('**/cfm-2027.html?check=audio');
+      await page.goto(base + 'cfm-2026.html?autostart=1&gpt=legacy');
+      await page.waitForURL(base + 'cfm-2027.html');
+      await page.waitForSelector('#manual-links a');
+      assert.equal(await page.locator('#nfc-autostart-overlay').count(), 0);
       const media = page.locator('#audio-player');
       const playing = () => page.waitForFunction(() => {
         const a = document.querySelector('audio');

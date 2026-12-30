@@ -159,7 +159,7 @@
   document.addEventListener('keydown', event => {
     if (!track || panel.hidden || event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey ||
         event.target.closest('input, textarea, select, [contenteditable], summary') ||
-        document.querySelector('.cfm-quiz:not([hidden]), .version-modal.open, #nfc-autostart-overlay')) return;
+        document.querySelector('.cfm-quiz:not([hidden]), .version-modal.open')) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       el(event.key === 'ArrowLeft' ? 'back' : 'next').click();
