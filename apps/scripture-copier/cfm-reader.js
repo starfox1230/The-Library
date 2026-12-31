@@ -351,6 +351,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const todayDateSpan = document.getElementById('today-date');
     const dateInput = document.getElementById('date-input');
     const quiz = window.CFMQuiz.create(document.getElementById('play-quiz'));
+    const kids = window.CFMKids.create(document.getElementById('kids-open'));
 
     /* ---- Place manual links above scripture links without changing markup ---- */
     if (scriptureLinks && manualLinks && scriptureLinks.parentNode) {
@@ -615,6 +616,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function render(){
       const request = ++renderId;
+      kids.setReading([]);
       window.CFMAudio?.select(viewMode === 'day' ? toISODate(currentDate) : null, cw + 1, currentBibleVersion);
       copyBtn.disabled = true;
       let week;
@@ -669,6 +671,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       if (viewMode==='day'){
         const arr = assigns[dayIdx] || [];
+        kids.setReading(arr, toISODate(dt), currentBibleVersion);
         const hasContent = arr.length>0;
         toggleBtn.disabled = !hasContent;
         toggleBtn.textContent = (displayMode==='verses') ? 'Show Chapters' : 'Show Verses';
