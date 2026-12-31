@@ -44,36 +44,7 @@ Be flexible if the conversation reveals another useful category or task.
 
 # Anki Speed Streak — Review Later
 
-Updated: 2026-12-27 16:52 Eastern Standard Time
-Cards: 1
+Updated: 2026-12-31 16:12 Eastern Standard Time
+Cards: 0
 
-## Card 1
-
-Deck: Saved Cards
-Flagged: 2026-11-03T06:24:08-05:00
-Last seen: 2026-12-27T14:50:25-05:00
-Card ID: 1792987742875
-Note ID: 1792987742874
-
-Question:
-00:12
-
-What is the most likely diagnosis?
-
-[...]
-
-1/2
-
-Answer:
-00:12
-
-What is the most likely diagnosis?
-
-Paralabral cyst extending into the spinoglenoid notch
-
-1/2
-
-The full image stack shows extension into both the suprascapular and spinoglenoid notches. Full image stack
-Manual review: add an arrow to the second image, as requested in the source comment.
-
-Notion source
+No currently blue cards were seen in this period.
