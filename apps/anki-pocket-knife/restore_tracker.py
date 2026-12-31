@@ -3,6 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 from datetime import datetime
 import json
+from pathlib import Path
 from typing import Any
 
 from aqt import gui_hooks, mw
@@ -12,18 +13,19 @@ from .card_safety import log_card_safety_event
 from .common import card_id_search, create_or_update_filtered_deck, rebuild_filtered_deck, user_files_dir
 
 
-RESTORE_BATCHES_PATH = user_files_dir() / "no_image_restore_batches.json"
+_LEGACY_BATCHES_PATH = user_files_dir() / "no_image_restore_batches.json"
+_profile_batches_path: Path | None = None
 RECOVERY_DECK_NAME_PREFIX = "Recovered Pocket Knife Filtered Cards "
 _HOOK_REGISTERED = False
 _restore_timer: QTimer | None = None
 _MAX_CARDS_PER_TERM = 250
 
 
-def _load_batches() -> list[dict[str, Any]]:
-    if not RESTORE_BATCHES_PATH.exists():
+def _read_batches(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
         return []
     try:
-        data = json.loads(RESTORE_BATCHES_PATH.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return []
     if not isinstance(data, list):
@@ -31,24 +33,49 @@ def _load_batches() -> list[dict[str, Any]]:
     return [item for item in data if isinstance(item, dict)]
 
 
+def _write_batches(path: Path, batches: list[dict[str, Any]]) -> None:
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(batches, indent=2, sort_keys=True), encoding="utf-8")
+    temporary.replace(path)
+
+
+def _load_batches() -> list[dict[str, Any]]:
+    return _read_batches(_profile_batches_path) if _profile_batches_path else []
+
+
 def _save_batches(batches: list[dict[str, Any]]) -> None:
-    RESTORE_BATCHES_PATH.write_text(json.dumps(batches, indent=2, sort_keys=True), encoding="utf-8")
-
-
-def _deck_exists(deck_id: int) -> bool:
-    try:
-        deck = mw.col.decks.get(int(deck_id))
-    except Exception:
-        return False
-    return bool(deck)
+    if _profile_batches_path is not None:
+        _write_batches(_profile_batches_path, batches)
 
 
 def _filtered_deck_exists(deck_id: int) -> bool:
     try:
-        deck = mw.col.decks.get(int(deck_id))
+        deck = mw.col.decks.get(int(deck_id), default=False)
     except Exception:
         return False
     return bool(deck and deck.get("dyn"))
+
+
+def _migrate_legacy_batches() -> None:
+    # The old shared file has no profile information. Even an exact name
+    # can occur in several profiles, so only claim a live filtered deck ID.
+    legacy = _read_batches(_LEGACY_BATCHES_PATH)
+    if not legacy:
+        return
+    batches = _load_batches()
+    known_ids = {batch.get("target_deck_id") for batch in batches}
+    unclaimed = []
+    for batch in legacy:
+        target_id = batch.get("target_deck_id")
+        if not isinstance(target_id, int) or not _filtered_deck_exists(target_id):
+            unclaimed.append(batch)
+        elif target_id not in known_ids:
+            batches.append(batch)
+            known_ids.add(target_id)
+    if len(unclaimed) < len(legacy):
+        # Write the destination first. A retry after interruption is safe.
+        _save_batches(batches)
+        _write_batches(_LEGACY_BATCHES_PATH, unclaimed)
 
 
 def _clean_card_ids(raw_ids: Any) -> list[int]:
@@ -202,30 +229,14 @@ def _restore_cards_to_recovery_deck(
     return True
 
 
-def _deck_exists_by_name(deck_name: str) -> bool:
-    finder = getattr(mw.col.decks, "id_for_name", None)
-    if not callable(finder):
-        return False
-    try:
-        deck_id = finder(str(deck_name))
-    except Exception:
-        return False
-    if deck_id is None:
-        return False
-    try:
-        return int(deck_id) > 0
-    except Exception:
-        return False
-
-
 def _target_deck_still_exists(batch: dict[str, Any]) -> bool:
+    decks = mw.col.decks
     target_deck_id = int(batch.get("target_deck_id", 0) or 0)
-    if target_deck_id > 0 and _deck_exists(target_deck_id):
+    # DeckManager.get() otherwise substitutes Default for a deleted deck.
+    if target_deck_id > 0 and decks.get(target_deck_id, default=False):
         return True
-    target_deck_name = str(batch.get("target_deck_name", "") or "").strip()
-    if target_deck_name and _deck_exists_by_name(target_deck_name):
-        return True
-    return False
+    target_name = str(batch.get("target_deck_name", "") or "").strip()
+    return bool(target_name and decks.id_for_name(target_name))
 
 
 def register_restore_batch(
@@ -235,6 +246,8 @@ def register_restore_batch(
     source_filtered_deck_ids: list[int],
     source_filtered_cards: dict[int, list[int]] | None = None,
 ) -> None:
+    if _profile_batches_path is None:
+        return
     normalized_source_cards = _normalize_source_filtered_cards(source_filtered_cards or {})
     source_ids = [
         int(deck_id)
@@ -398,6 +411,12 @@ def _restore_batch(batch: dict[str, Any]) -> None:
 
 
 def check_pending_restores() -> None:
+    if _profile_batches_path is None or mw.col is None:
+        _stop_timer()
+        return
+    if mw.col.db is None:
+        # A full sync temporarily closes the database within the same profile.
+        return
     batches = _load_batches()
     if not batches:
         _stop_timer()
@@ -405,7 +424,12 @@ def check_pending_restores() -> None:
 
     remaining: list[dict[str, Any]] = []
     for batch in batches:
-        if _target_deck_still_exists(batch):
+        try:
+            exists = _target_deck_still_exists(batch)
+        except Exception:
+            # Keep the batch pending when a lookup fails.
+            exists = True
+        if exists:
             remaining.append(batch)
             continue
         _restore_batch(batch)
@@ -413,7 +437,9 @@ def check_pending_restores() -> None:
     if remaining != batches:
         _save_batches(remaining)
 
-    if not remaining:
+    if remaining:
+        _ensure_timer_running()
+    else:
         _stop_timer()
 
 
@@ -422,7 +448,7 @@ def _ensure_timer_running() -> None:
     if _restore_timer is None:
         return
     if not _restore_timer.isActive():
-        _restore_timer.start(2500)
+        _restore_timer.start()
 
 
 def _stop_timer() -> None:
@@ -430,20 +456,29 @@ def _stop_timer() -> None:
         _restore_timer.stop()
 
 
-def _on_main_window_init() -> None:
-    global _restore_timer
+def _on_profile_will_close() -> None:
+    global _profile_batches_path
+    _stop_timer()
+    _profile_batches_path = None
+
+
+def _on_profile_did_open() -> None:
+    global _restore_timer, _profile_batches_path
+    if mw.col is None or mw.col.db is None:
+        return
+    _profile_batches_path = Path(mw.pm.profileFolder()) / "anki_pocket_knife_restore_batches.json"
     if _restore_timer is None:
         _restore_timer = QTimer(mw)
         _restore_timer.setInterval(2500)
         _restore_timer.timeout.connect(check_pending_restores)
+    _migrate_legacy_batches()
     check_pending_restores()
-    if _load_batches():
-        _ensure_timer_running()
 
 
 def install() -> None:
     global _HOOK_REGISTERED
     if _HOOK_REGISTERED:
         return
-    gui_hooks.main_window_did_init.append(_on_main_window_init)
+    gui_hooks.profile_will_close.append(_on_profile_will_close)
+    gui_hooks.profile_did_open.append(_on_profile_did_open)
     _HOOK_REGISTERED = True

@@ -99,6 +99,17 @@ Text size is remembered separately from arrow and drawing widths.
 
 If the standalone `early_review_deck` add-on is already installed, Pocket Knife deliberately leaves `Ctrl+Alt+F` alone to avoid double-binding the same shortcut.
 
+## Filtered deck restores and profiles
+
+Pocket Knife pauses its restore timer when a profile closes. Each profile keeps
+its pending assignments in `anki_pocket_knife_restore_batches.json` alongside
+`collection.anki2`. These assignments stay local to this computer.
+
+On profile open, Pocket Knife moves an older entry from
+`user_files/no_image_restore_batches.json` only if the profile has a filtered
+deck with the exact target ID. Entries without a match stay in the old file.
+A deck name alone cannot identify the original profile.
+
 ## Install on Windows
 
 From this folder, run:
