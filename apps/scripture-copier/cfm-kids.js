@@ -191,22 +191,37 @@
       gameFrame = requestAnimationFrame(pollPad);
     }
 
-    let press;
-    stage.addEventListener('pointerdown', event => {
-      press = { word: event.target.closest('[data-index]'), time: event.timeStamp };
+    let holdTimer, jumped = false;
+    function cancelHold() {
+      clearTimeout(holdTimer);
+    }
+    reader.addEventListener('pointerdown', event => {
+      cancelHold();
+      if (!event.isPrimary || event.button !== 0) return;
+      jumped = false;
+      const word = event.target.closest('[data-index]');
+      if (!word) return;
+      word.setPointerCapture(event.pointerId);
+      holdTimer = setTimeout(() => {
+        if (!reader.open || !page.contains(word)) return;
+        jumped = true;
+        go(Number(word.dataset.index));
+      }, 450);
     });
+    reader.addEventListener('pointerup', cancelHold);
+    reader.addEventListener('pointercancel', cancelHold);
+    reader.addEventListener('lostpointercapture', cancelHold);
+    reader.addEventListener('close', cancelHold);
+    window.addEventListener('blur', cancelHold);
     stage.addEventListener('contextmenu', event => event.preventDefault());
     reader.addEventListener('click', event => {
       if (event.target.closest('header, footer')) {
         if (event.target.closest('button') && reader.open) stage.focus();
         return;
       }
-      if (press?.word && press.word === event.target && event.timeStamp - press.time >= 450) {
-        go(Number(press.word.dataset.index));
-      } else {
-        step(event.clientX < innerWidth / 2 ? -1 : 1);
-      }
-      press = null;
+      // A completed hold can still produce a click on release.
+      if (!jumped) step(event.clientX < innerWidth / 2 ? -1 : 1);
+      jumped = false;
       stage.focus();
     });
 

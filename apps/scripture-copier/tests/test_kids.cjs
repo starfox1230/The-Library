@@ -42,7 +42,32 @@ const edge = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
     await page.waitForTimeout(120);
     assert.equal(await index(), 2);
     await page.evaluate(() => window.pad.buttons[15].pressed = false);
-    await page.locator('#kids-page [data-index="3"]').click({delay:500});
+    // Hold a non-adjacent word and check the highlight before lifting the finger.
+    const touch = await page.context().newCDPSession(page);
+    const hold = async i => {
+      const box = await page.locator(`#kids-page [data-index="${i}"]`).boundingBox();
+      const point = {x:box.x + box.width / 2, y:box.y + box.height / 2};
+      await touch.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
+    };
+    await page.keyboard.press('ArrowRight');
+    await hold(1);
+    try {
+      assert.equal(await index(), 3);
+      await page.waitForSelector('[aria-current][data-index="1"]', {timeout:1500});
+    } finally {
+      await touch.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+    }
+    assert.equal(await index(), 1);
+    await hold(3);
+    await touch.send('Input.dispatchTouchEvent', {type:'touchCancel', touchPoints:[]});
+    await page.waitForTimeout(550);
+    assert.equal(await index(), 1);
+    await page.touchscreen.tap(3, 200);
+    assert.equal(await index(), 0);
+    await page.locator('#kids-page [data-index="3"]').hover();
+    await page.mouse.down();
+    await page.waitForSelector('[aria-current][data-index="3"]', {timeout:1500});
+    await page.mouse.up();
     assert.equal(await index(), 3);
     await page.tap('#kids-full');
     await page.waitForFunction(() => document.fullscreenElement);
